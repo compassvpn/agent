@@ -1,0 +1,94 @@
+name: Build-Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Check formatting
+      run: |
+        unformatted=$(gofmt -l .)
+        if [ -n "$unformatted" ]; then
+          echo "not gofmt-formatted:"
+          echo "$unformatted"
+          exit 1
+        fi
+
+    - name: Vet
+      run: go vet ./...
+
+    - name: Test
+      run: go test ./...
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goarch: [ amd64, arm64 ]
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Build binary
+      run: |
+        VERSION=${{ github.ref_name }}
+        if [[ ! "${{ github.ref }}" =~ ^refs/tags/ ]]; then
+          VERSION=dev-${GITHUB_SHA::7}
+        fi
+        VERSION=$VERSION ARCH=${{ matrix.goarch }} sh build.sh
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: compassvpn-agent-linux-${{ matrix.goarch }}
+        path: dist/
+        retention-days: 7
+        if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with:
+        path: dist/
+        pattern: compassvpn-agent-*
+        merge-multiple: true
+
+    - name: Checksums
+      run: cd dist && sha256sum * > SHA256SUMS
+
+    # A tag with a hyphen, such as v0.1.0-rc.1, is a pre-release, which
+    # `compassvpn-agent update` never installs.
+    - uses: softprops/action-gh-release@v3
+      with:
+        files: dist/*
+        generate_release_notes: true
+        prerelease: ${{ contains(github.ref_name, '-') }}
