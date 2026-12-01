@@ -11,6 +11,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -27,6 +28,11 @@ import (
 
 var version = "dev" // set at build time, see build.sh
 
+// envExample is what start writes to /compassvpn/env on a first install.
+//
+//go:embed env.example
+var envExample string
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -42,11 +48,7 @@ func main() {
 	case "setup":
 		err = setup.Run(load())
 	case "start":
-		envFile := "env_file"
-		if len(args) > 0 {
-			envFile = args[0]
-		}
-		err = service.Start(envFile, version)
+		err = service.Start(version, envExample)
 	case "stop":
 		err = service.Stop()
 	case "run":
@@ -95,12 +97,12 @@ func printVersions() {
 func usage() {
 	fmt.Fprint(os.Stderr, `usage: compassvpn-agent <command>
 
-  start [env_file]  install and start the agent (default ./env_file)
-  stop              stop the agent and remove what start installed
-  configs           print the client links and their test results
-  logs [args]       show the agent's logs (journalctl args, e.g. -f)
-  version           print the agent and tool versions
-  setup, run       what the systemd unit runs
+  start        install this binary in /compassvpn and start it with /compassvpn/env
+  stop         stop the agent and remove its units, keep /compassvpn and this command
+  configs      print the client links and their test results
+  logs [args]  show the agent's logs (journalctl args, e.g. -f)
+  version      print the agent and tool versions
+  setup, run   what the systemd unit runs
 
   xray, caddy, node-exporter, xray-exporter [args]   run a linked tool
 `)

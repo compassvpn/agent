@@ -75,8 +75,17 @@ var geoFiles = [][2]string{
 }
 
 func Run(e env.Env) error {
-	osRelease, _ := os.ReadFile("/etc/os-release")
-	if err := checkOS(string(osRelease)); err != nil {
+	if err := CheckOS(); err != nil {
+		return err
+	}
+	// The unit's ReadWritePaths must exist before the agent starts.
+	for _, dir := range []string{env.DataDir, env.LogDir, env.RunDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	// run has no DAC override, so it can read the env file only if root owns it.
+	if err := os.Chown(env.File, 0, 0); err != nil {
 		return err
 	}
 	udp := UDPPorts
@@ -102,14 +111,14 @@ func Run(e env.Env) error {
 	return fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour)
 }
 
-// checkOS allows Debian 11+ and Ubuntu 22.04+.
-func checkOS(osRelease string) error {
-	r := env.Parse(osRelease)
+// CheckOS allows Debian 12+ and Ubuntu 22.04+.
+func CheckOS() error {
+	r, _ := env.Load("/etc/os-release")
 	major, _ := strconv.Atoi(strings.Split(r["VERSION_ID"], ".")[0])
-	if r["ID"] == "debian" && major >= 11 || r["ID"] == "ubuntu" && major >= 22 {
+	if r["ID"] == "debian" && major >= 12 || r["ID"] == "ubuntu" && major >= 22 {
 		return nil
 	}
-	return fmt.Errorf("unsupported OS %q, the agent needs Debian 11+ or Ubuntu 22.04+", r["PRETTY_NAME"])
+	return fmt.Errorf("unsupported OS %q, the agent needs Debian 12+ or Ubuntu 22.04+", r["PRETTY_NAME"])
 }
 
 // addHostname makes the hostname resolve with a 127.0.1.1 line.

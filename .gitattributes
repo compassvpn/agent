@@ -5,8 +5,7 @@
 *.sh text eol=lf
 
 # Configuration
-env_file text eol=lf
-env_file.example text eol=lf
+env.example text eol=lf
 *.json text eol=lf
 
 # Documentation

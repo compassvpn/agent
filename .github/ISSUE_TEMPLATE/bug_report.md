@@ -28,7 +28,7 @@ If applicable, add screenshots to help explain your problem.
 
 *   **Server OS:** [e.g., Ubuntu 24.04]
 *   **Agent version:** [the output of `compassvpn-agent version`]
-*   **Modifications:** Did you modify `env_file` manually?
+*   **Settings:** Which settings did you change in `/compassvpn/env`?
 
 
 **Logs**

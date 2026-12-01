@@ -464,7 +464,7 @@ func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 		"config_id":          id,
 		"config_uuid":        uid.String(),
 		"cf_clean_ip_domain": e.Get("CF_CLEAN_IP_DOMAIN", "npmjs.com"),
-		"proxy_path":         e["PROXY_PATH"],
+		"proxy_path":         e.Get("PROXY_PATH", "compass"),
 		"cert_file":          in.CertFile,
 		"fallback":           "@" + FallbackSocket,
 		"host_ip":            in.HostIP,

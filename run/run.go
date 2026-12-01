@@ -39,7 +39,7 @@ import (
 const (
 	caddyFile = env.RunDir + "/caddy.json"
 	xrayFile  = env.RunDir + "/xray.json"
-	linksFile = env.StateDir + "/links.txt"
+	linksFile = env.DataDir + "/links.txt"
 )
 
 // restartDelay is how long a tool that exited waits before it starts again.
@@ -156,9 +156,14 @@ func Main(e env.Env, version string) (err error) {
 	if logx.IsDebug() {
 		level = "debug"
 	}
-	start("xray-exporter", "xray-exporter", "--listen", fmt.Sprint("127.0.0.1:", env.XrayExporterPort),
+	exporter := []string{"xray-exporter", "--listen", fmt.Sprint("127.0.0.1:", env.XrayExporterPort),
 		"--xray-endpoint", fmt.Sprint("127.0.0.1:", env.XrayAPIPort), "--user-traffic-metrics",
-		"--log-path", env.AccessLog, "--geoip-dir", env.GeoIPDir, "--log-level", level)
+		"--log-path", env.AccessLog, "--geoip-dir", env.GeoIPDir, "--log-level", level}
+	if key := e["DBIP_KEY"]; key != "" {
+		// db-ip's full database instead of GeoLite2, updated daily.
+		exporter = append(exporter, "--dbip-key", key)
+	}
+	start("xray-exporter", exporter...)
 	start("node-exporter", "node-exporter", "--collector.disable-defaults", "--collector.uname", "--collector.cpu",
 		"--collector.meminfo", "--collector.filesystem", "--collector.netdev", "--collector.time", "--collector.stat",
 		"--collector.pressure", "--web.listen-address", fmt.Sprint("127.0.0.1:", env.NodeExporterPort), "--log.level", "warn")

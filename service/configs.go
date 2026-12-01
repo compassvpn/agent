@@ -26,7 +26,7 @@ func Configs() error {
 		resp.Body.Close()
 		metrics = string(b)
 	}
-	links, _ := os.ReadFile(env.StateDir + "/links.txt")
+	links, _ := os.ReadFile(env.DataDir + "/links.txt")
 	fmt.Print(listing(metrics, string(links)))
 	return nil
 }

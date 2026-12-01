@@ -10,25 +10,28 @@ them as a child process of itself.
 
 ## Install
 
-You need a fresh Debian 11+ or Ubuntu 22.04+ server with root access, and the values from your
-[manager setup](https://www.compassvpn.org/installation/manager-setup/). As root:
+You need a fresh Debian 12+ or Ubuntu 22.04+ server, amd64 or arm64, with root access, and the
+values from your [manager setup](https://www.compassvpn.org/installation/manager-setup/). As root:
 
 ```
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/compassvpn/agent/main/install.sh)"
 ```
 
-The first run writes `env_file` from the example and stops. Fill it in with the values from your
-manager setup, then run the same command again. It downloads the latest release, checks it against
-`SHA256SUMS` and starts the agent. Metrics show up in your Grafana within 5 to 10 minutes.
+It downloads the latest release for the server's CPU, checks it against `SHA256SUMS` and installs
+it in /compassvpn. A first install then writes /compassvpn/env from the example and stops. Fill it
+in with the values from your manager setup and run `compassvpn-agent start`. Metrics show up in your
+Grafana within 5 to 10 minutes. If a filled-in /compassvpn/env is already there, the first run
+starts the agent right away.
 
-To update, run the command again. It keeps the installed settings. To change a setting, edit
-`env_file` and run `compassvpn-agent start env_file`.
+To update, run the install command again. It keeps /compassvpn/env. To change a setting, edit
+/compassvpn/env and run `compassvpn-agent start`. To remove the agent, run `compassvpn-agent stop`,
+then `rm -rf /compassvpn /usr/local/bin/compassvpn-agent`.
 
 ## Commands
 
 ```
-compassvpn-agent start [env_file]   install and start the agent (default ./env_file)
-compassvpn-agent stop               stop and remove the install, keep certificates and WARP accounts
+compassvpn-agent start              install this binary in /compassvpn and start it with /compassvpn/env
+compassvpn-agent stop               stop the agent and remove its units, keep /compassvpn and the command
 compassvpn-agent configs            client links with their last test results
 compassvpn-agent logs [-f]          the agent's journal
 compassvpn-agent version            agent and tool versions
@@ -38,9 +41,10 @@ compassvpn-agent xray | caddy | node-exporter | xray-exporter [args]   run a lin
 
 ## How it runs
 
-`start` copies env_file to /etc/compassvpn/env, installs the binary to /usr/local/bin and writes one
-unit, compassvpn-agent.service, plus a redeploy timer when REDEPLOY_INTERVAL asks for one. The unit runs `compassvpn-agent setup` as full root before every start,
-then `compassvpn-agent run` sandboxed with two capabilities (bind low ports, network admin):
+`start` installs the binary in /compassvpn, links the `compassvpn-agent` command in /usr/local/bin
+to it and writes one unit, compassvpn-agent.service, plus a redeploy timer when REDEPLOY_INTERVAL
+asks for one. The unit runs `compassvpn-agent setup` as full root before every start, then
+`compassvpn-agent run` sandboxed with two capabilities (bind low ports, network admin):
 
 ```
 compassvpn-agent run                          configs, supervisor, link tests, metrics push
@@ -61,6 +65,9 @@ inside xray as WireGuard outbounds with `noKernelTun`, so the host's network sta
 accounts are saved and reused. Cloudflare allows about 6 signups in a row, so a new node in warp mode
 starts on the direct outbound and moves to WARP once the rest register, 5 minutes apart.
 
+xray-exporter labels clients by country, city and ASN from the free GeoLite2 files. With `DBIP_KEY`
+set, it downloads db-ip's IP to Location + ISP database instead and checks for a new release daily.
+
 Caddy reaches xray over abstract unix sockets named after the inbound tags, so xray has no internal
 ports. Ports:
 
@@ -68,9 +75,20 @@ ports. Ports:
   UDP 53 (xray, only with vless-xdns-direct);
 - loopback: 25000 (vpn_config), 29100 (node-exporter), 29550 (xray-exporter), 54321 (xray API).
 
-Files: /etc/compassvpn/env, /usr/local/bin/compassvpn-agent, /var/lib/compassvpn (certificates, geo
-files, WARP accounts, links.txt), /run/compassvpn (generated configs),
-/var/log/compassvpn/xray_access.log (rotated at 100 MB).
+Everything the agent keeps is in /compassvpn:
+
+```
+/compassvpn/
+├── compassvpn-agent   the binary
+├── env                the settings
+├── data/              certificates, WARP accounts, geo files, links.txt
+├── logs/              xray_access.log, rotated at 100 MB
+└── run/               the generated xray and Caddy configs
+```
+
+`run` can write only to data/, logs/ and run/. Outside /compassvpn are the units, the command link
+and what `setup` changes on the host: sysctls, swap, UFW, the journal cap, the UTC timezone and a
+hostname line in /etc/hosts.
 
 ## DNS tunnel inbound
 

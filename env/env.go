@@ -7,17 +7,21 @@ import (
 	"strings"
 )
 
+// Everything the agent keeps lives in Dir. The unit lets the agent write only
+// DataDir, LogDir and RunDir.
 const (
-	File      = "/etc/compassvpn/env" // the agent's copy of env_file
-	Bin       = "/usr/local/bin/compassvpn-agent"
-	StateDir  = "/var/lib/compassvpn" // systemd StateDirectory
-	RunDir    = "/run/compassvpn"     // systemd RuntimeDirectory
-	LogDir    = "/var/log/compassvpn" // systemd LogsDirectory
-	AssetDir  = StateDir + "/assets"  // xray's geo files, XRAY_LOCATION_ASSET
-	GeoIPDir  = StateDir + "/geoip"   // xray-exporter's GeoLite2 files
-	CaddyDir  = StateDir + "/caddy"   // Caddy's storage, since XDG_DATA_HOME=StateDir
-	WarpFile  = StateDir + "/warp.json"
+	Dir       = "/compassvpn"
+	Bin       = Dir + "/compassvpn-agent"
+	File      = Dir + "/env"
+	DataDir   = Dir + "/data" // certificates, WARP accounts, geo files, links.txt
+	LogDir    = Dir + "/logs"
+	RunDir    = Dir + "/run"        // the generated configs
+	AssetDir  = DataDir + "/assets" // xray's geo files, XRAY_LOCATION_ASSET
+	GeoIPDir  = DataDir + "/geoip"  // xray-exporter's GeoLite2 files
+	CaddyDir  = DataDir + "/caddy"  // Caddy's storage, since XDG_DATA_HOME=DataDir
+	WarpFile  = DataDir + "/warp.json"
 	AccessLog = LogDir + "/xray_access.log"
+	Link      = "/usr/local/bin/compassvpn-agent" // the command, a symlink to Bin
 )
 
 // Loopback ports. setup reserves them, so an outgoing connection never takes
@@ -29,7 +33,7 @@ const (
 	MetricsPort      = 25000 // the agent's own vpn_config metrics
 )
 
-// Env holds the KEY=VALUE settings from env_file.
+// Env holds the KEY=VALUE settings from the env file.
 type Env map[string]string
 
 func Load(path string) (Env, error) {

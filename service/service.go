@@ -17,6 +17,7 @@ import (
 
 	"github.com/compassvpn/agent/env"
 	"github.com/compassvpn/agent/logx"
+	"github.com/compassvpn/agent/setup"
 )
 
 const unitDir = "/etc/systemd/system/"
@@ -27,52 +28,53 @@ var unitNames = []string{
 	"compassvpn-agent-redeploy.service", "compassvpn-agent-redeploy.timer",
 }
 
-// Start installs this binary and the env file, writes the units and starts them.
-func Start(envFile, version string) error {
+// Start installs this binary in env.Dir and links the compassvpn-agent command
+// to it. A first install writes the example env file and stops, so it can be
+// filled in. After that it writes the units and starts the agent.
+func Start(version, example string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("start needs root")
 	}
-	b, err := os.ReadFile(envFile)
-	if err != nil {
+	if err := setup.CheckOS(); err != nil {
 		return err
 	}
-	old, _ := env.Load(env.File)
-	text, id := withIdentifier(string(b), old)
-	if id != "" {
-		logx.Warn("No IDENTIFIER in the env file, add this one to keep the same links", "identifier", id)
-	}
-	dir := filepath.Dir(env.File)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(env.Dir, 0o755); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := installSelf(); err != nil {
 		return err
 	}
-	if err := install(env.File, strings.NewReader(text), 0o600); err != nil {
-		return err
-	}
-
-	self, err := os.Executable()
-	if err == nil {
-		self, err = filepath.EvalSymlinks(self)
+	b, err := os.ReadFile(env.File)
+	if os.IsNotExist(err) {
+		text, _ := withIdentifier(example)
+		if err := install(env.File, strings.NewReader(text), 0o600); err != nil {
+			return err
+		}
+		logx.Info("Wrote the env file, fill it in and run compassvpn-agent start", "path", env.File)
+		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if self != env.Bin {
-		f, err := os.Open(self)
-		if err != nil {
+	text, added := withIdentifier(string(b))
+	e := env.Parse(text)
+	var missing []string
+	for _, k := range []string{"CF_API_TOKEN", "CF_ZONE_ID"} {
+		if e[k] == "" {
+			missing = append(missing, k)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("fill in %s in %s, then run compassvpn-agent start", strings.Join(missing, " and "), env.File)
+	}
+	if added {
+		if err := install(env.File, strings.NewReader(text), 0o600); err != nil {
 			return err
 		}
-		err = install(env.Bin, f, 0o755)
-		f.Close()
-		if err != nil {
-			return err
-		}
-		logx.Info("Installed the binary", "path", env.Bin)
+		logx.Info("Added an IDENTIFIER to the env file", "identifier", e["IDENTIFIER"])
 	}
 
-	want := units(env.Parse(text))
+	want := units(e)
 	enable := []string{"compassvpn-agent.service"}
 	var gone []string
 	for _, name := range unitNames {
@@ -107,7 +109,37 @@ func Start(envFile, version string) error {
 	return nil
 }
 
-// Stop stops the agent and removes what Start installed.
+// installSelf copies this binary to env.Bin, unless it runs from there, and
+// points the compassvpn-agent command at it.
+func installSelf() error {
+	self, err := os.Executable()
+	if err == nil {
+		self, err = filepath.EvalSymlinks(self)
+	}
+	if err != nil {
+		return err
+	}
+	if self != env.Bin {
+		f, err := os.Open(self)
+		if err != nil {
+			return err
+		}
+		err = install(env.Bin, f, 0o755)
+		f.Close()
+		if err != nil {
+			return err
+		}
+		logx.Info("Installed the binary", "path", env.Bin)
+	}
+	if target, _ := os.Readlink(env.Link); target != env.Bin {
+		os.Remove(env.Link)
+		return os.Symlink(env.Bin, env.Link)
+	}
+	return nil
+}
+
+// Stop stops the agent and removes its units. env.Dir and the command stay, so
+// start brings it back with the same settings, certificates and WARP accounts.
 func Stop() error {
 	if os.Geteuid() != 0 {
 		return errors.New("stop needs root")
@@ -127,18 +159,7 @@ func Stop() error {
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
 	}
-	old, _ := env.Load(env.File)
-	if err := os.RemoveAll(filepath.Dir(env.File)); err != nil {
-		return err
-	}
-	if err := os.Remove(env.Bin); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	kv := []any{"kept", env.StateDir + " (certificates, WARP accounts), " + env.LogDir + " and the host tuning (sysctls, swap, UFW rules, journal cap)"}
-	if id := old["IDENTIFIER"]; id != "" {
-		kv = append(kv, "identifier", id)
-	}
-	logx.Info("Agent removed", kv...)
+	logx.Info("Agent stopped", "kept", env.Dir+" and the host changes from setup")
 	return nil
 }
 
@@ -164,19 +185,20 @@ func stopUnits(names []string) error {
 	return systemctl(append([]string{"disable", "--now"}, stop...)...)
 }
 
+var emptyIdentifier = regexp.MustCompile(`(?m)^IDENTIFIER=[ \t]*\r?$`)
+
 // withIdentifier returns the env text with an IDENTIFIER, since the keys, the
-// UUID and the DNS names all derive from it. It takes the text's own, else
-// the one the agent runs with now, else a new one. It also
-// returns the id when the text lacked one.
-func withIdentifier(text string, old env.Env) (string, string) {
+// UUID and the DNS names all derive from it. It fills in an empty one or adds
+// one, and reports whether it did.
+func withIdentifier(text string) (string, bool) {
 	if env.Parse(text)["IDENTIFIER"] != "" {
-		return text, ""
+		return text, false
 	}
-	id := old["IDENTIFIER"]
-	if id == "" {
-		id = newIdentifier()
+	line := "IDENTIFIER=" + newIdentifier()
+	if emptyIdentifier.MatchString(text) {
+		return emptyIdentifier.ReplaceAllLiteralString(text, line), true
 	}
-	return text + "\nIDENTIFIER=" + id + "\n", id
+	return strings.TrimRight(text, "\n") + "\n" + line + "\n", true
 }
 
 // newIdentifier returns 10 random letters and digits.
@@ -226,37 +248,38 @@ func onCalendar(interval string) string {
 	return fmt.Sprintf("*-1/%d-1 04:00:00", n)
 }
 
-// The host steps run as full root in ExecStartPre; the agent itself runs
-// sandboxed with two capabilities. Caddy warns about an empty $HOME unless
-// all three XDG dirs are set.
-const mainUnit = `[Unit]
+// mainUnit runs the host steps as full root in ExecStartPre, then the agent
+// sandboxed with two capabilities, writing only to its data, logs and run
+// folders. setup creates those, and the "-" lets setup itself start without
+// them. setup gets 15 minutes for apt and the geo downloads. Caddy warns about
+// an empty $HOME unless all three XDG dirs are set.
+var mainUnit = fmt.Sprintf(`[Unit]
 Description=CompassVPN agent
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStartPre=+/usr/local/bin/compassvpn-agent setup
-ExecStart=/usr/local/bin/compassvpn-agent run
+ExecStartPre=+%[1]s setup
+ExecStart=%[1]s run
 Restart=always
 RestartSec=5
+TimeoutStartSec=15min
 TimeoutStopSec=20
 LimitNOFILE=1048576
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-StateDirectory=compassvpn
-RuntimeDirectory=compassvpn
-LogsDirectory=compassvpn
+ReadWritePaths=-%[2]s -%[3]s -%[4]s
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
-MemoryHigh=80%
-Environment=XDG_DATA_HOME=/var/lib/compassvpn XDG_CONFIG_HOME=/var/lib/compassvpn/config XDG_CACHE_HOME=/var/lib/compassvpn/cache XRAY_LOCATION_ASSET=/var/lib/compassvpn/assets
+MemoryHigh=80%%
+Environment=XDG_DATA_HOME=%[2]s XDG_CONFIG_HOME=%[2]s/config XDG_CACHE_HOME=%[2]s/cache XRAY_LOCATION_ASSET=%[5]s
 
 [Install]
 WantedBy=multi-user.target
-`
+`, env.Bin, env.DataDir, env.LogDir, env.RunDir, env.AssetDir)
 
 const redeployService = `[Unit]
 Description=CompassVPN agent redeploy
