@@ -1,0 +1,16 @@
+{
+  "config_id": "abcdefghij",
+  "config_uuid": "e57f9c8f-3d17-5141-9b18-1d4b2e57f4ba",
+  "subdomain": "abcdefghij-203011310.example.com",
+  "direct_subdomain": "abcdefghij-203011310-direct.example.com",
+  "reality_private_key": "aKQTPXH2guM4M0n5rxaSDnC5viKRbhYV0tDaxXPymFA",
+  "reality_public_key": "tuEKKmtWA-RT_8vWNPOhqsvztUTJHBm9YD7obxbgQT0",
+  "reality_sni": "www.divar.ir",
+  "vless_enc_decryption": "mlkem768x25519plus.random.600s.100-111-1111.75-0-111.50-0-3333.gFZWDmbUDpuE4K1veYuj73rQj8xv67xQOfOqAEYk-2Y",
+  "vless_enc_encryption": "mlkem768x25519plus.random.0rtt.100-111-1111.75-0-111.50-0-3333._xcgDG7y60twrwLKcZiLnESldiYnn2CoS6gh8ydfAlY",
+  "vless_enc_decryption_raw_http": "mlkem768x25519plus.random.600s.100-1200-3000.0-0-0.80-1000-8000.gFZWDmbUDpuE4K1veYuj73rQj8xv67xQOfOqAEYk-2Y",
+  "vless_enc_encryption_raw_http": "mlkem768x25519plus.random.0rtt.100-35-300._xcgDG7y60twrwLKcZiLnESldiYnn2CoS6gh8ydfAlY",
+  "cf_clean_ip_domain": "npmjs.com",
+  "nginx_path": "compass",
+  "server_ip": "203.0.113.10"
+}
