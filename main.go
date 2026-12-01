@@ -28,7 +28,7 @@ import (
 
 var version = "dev" // set at build time, see build.sh
 
-// envExample is what start writes to /compassvpn/env on a first install.
+// envExample is what start writes to /root/compassvpn/env on a first install.
 //
 //go:embed env.example
 var envExample string
@@ -97,8 +97,8 @@ func printVersions() {
 func usage() {
 	fmt.Fprint(os.Stderr, `usage: compassvpn-agent <command>
 
-  start        install this binary in /compassvpn and start it with /compassvpn/env
-  stop         stop the agent and remove its units, keep /compassvpn and this command
+  start        install this binary in /root/compassvpn and start it with /root/compassvpn/env
+  stop         stop the agent and remove its units, keep /root/compassvpn and this command
   configs      print the client links and their test results
   logs [args]  show the agent's logs (journalctl args, e.g. -f)
   version      print the agent and tool versions

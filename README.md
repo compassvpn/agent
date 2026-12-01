@@ -18,20 +18,20 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/compassvpn/agent/main/in
 ```
 
 It downloads the latest release for the server's CPU, checks it against `SHA256SUMS` and installs
-it in /compassvpn. A first install then writes /compassvpn/env from the example and stops. Fill it
+it in /root/compassvpn. A first install then writes /root/compassvpn/env from the example and stops. Fill it
 in with the values from your manager setup and run `compassvpn-agent start`. Metrics show up in your
-Grafana within 5 to 10 minutes. If a filled-in /compassvpn/env is already there, the first run
+Grafana within 5 to 10 minutes. If a filled-in /root/compassvpn/env is already there, the first run
 starts the agent right away.
 
-To update, run the install command again. It keeps /compassvpn/env. To change a setting, edit
-/compassvpn/env and run `compassvpn-agent start`. To remove the agent, run `compassvpn-agent stop`,
-then `rm -rf /compassvpn /usr/local/bin/compassvpn-agent`.
+To update, run the install command again. It keeps /root/compassvpn/env. To change a setting, edit
+/root/compassvpn/env and run `compassvpn-agent start`. To remove the agent, run `compassvpn-agent stop`,
+then `rm -rf /root/compassvpn /usr/local/bin/compassvpn-agent`.
 
 ## Commands
 
 ```
-compassvpn-agent start              install this binary in /compassvpn and start it with /compassvpn/env
-compassvpn-agent stop               stop the agent and remove its units, keep /compassvpn and the command
+compassvpn-agent start              install this binary in /root/compassvpn and start it with /root/compassvpn/env
+compassvpn-agent stop               stop the agent and remove its units, keep /root/compassvpn and the command
 compassvpn-agent configs            client links with their last test results
 compassvpn-agent logs [-f]          the agent's journal
 compassvpn-agent version            agent and tool versions
@@ -41,7 +41,7 @@ compassvpn-agent xray | caddy | node-exporter | xray-exporter [args]   run a lin
 
 ## How it runs
 
-`start` installs the binary in /compassvpn, links the `compassvpn-agent` command in /usr/local/bin
+`start` installs the binary in /root/compassvpn, links the `compassvpn-agent` command in /usr/local/bin
 to it and writes one unit, compassvpn-agent.service, plus a redeploy timer when REDEPLOY_INTERVAL
 asks for one. The unit runs `compassvpn-agent setup` as full root before every start, then
 `compassvpn-agent run` sandboxed with two capabilities (bind low ports, network admin):
@@ -78,10 +78,10 @@ ports. Ports:
 The agent leaves the firewall alone. If you run one on the server or at your provider, open the
 public ports in it.
 
-Everything the agent keeps is in /compassvpn:
+Everything the agent keeps is in /root/compassvpn:
 
 ```
-/compassvpn/
+/root/compassvpn/
 ├── compassvpn-agent   the binary
 ├── env                the settings
 ├── data/              certificates, WARP accounts, geo files, links.txt
@@ -89,7 +89,7 @@ Everything the agent keeps is in /compassvpn:
 └── run/               the generated xray and Caddy configs
 ```
 
-`run` can write only to data/, logs/ and run/. Outside /compassvpn are the units, the command link
+`run` can write only to data/, logs/ and run/. Outside /root/compassvpn are the units, the command link
 and what `setup` changes on the host: sysctls, swap, the journal cap, the UTC timezone and a
 hostname line in /etc/hosts.
 

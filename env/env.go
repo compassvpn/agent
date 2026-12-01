@@ -10,7 +10,7 @@ import (
 // Everything the agent keeps lives in Dir. The unit lets the agent write only
 // DataDir, LogDir and RunDir.
 const (
-	Dir       = "/compassvpn"
+	Dir       = "/root/compassvpn"
 	Bin       = Dir + "/compassvpn-agent"
 	File      = Dir + "/env"
 	DataDir   = Dir + "/data" // certificates, WARP accounts, geo files, links.txt

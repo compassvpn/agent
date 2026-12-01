@@ -1,9 +1,9 @@
 #!/bin/sh
-# Installs or updates compassvpn-agent in /compassvpn from the latest release.
+# Installs or updates compassvpn-agent in /root/compassvpn from the latest release.
 # As root:
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/compassvpn/agent/main/install.sh)"
-# A first install writes /compassvpn/env and stops so you can fill it in, unless
-# a filled-in /compassvpn/env is already there.
+# A first install writes /root/compassvpn/env and stops so you can fill it in, unless
+# a filled-in /root/compassvpn/env is already there.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 case $(uname -m) in
