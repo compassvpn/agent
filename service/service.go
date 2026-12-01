@@ -251,7 +251,7 @@ func onCalendar(interval string) string {
 // mainUnit runs the host steps as full root in ExecStartPre, then the agent
 // sandboxed with two capabilities, writing only to its data, logs and run
 // folders. setup creates those, and the "-" lets setup itself start without
-// them. setup gets 15 minutes for apt and the geo downloads. Caddy warns about
+// them. setup gets 15 minutes for the geo downloads. Caddy warns about
 // an empty $HOME unless all three XDG dirs are set.
 var mainUnit = fmt.Sprintf(`[Unit]
 Description=CompassVPN agent

@@ -1,8 +1,9 @@
 // Package setup prepares the host. The unit runs it as
 // full root before every start (ExecStartPre=+), so every step is idempotent,
 // quick on repeat and logs only what it changes. An unsupported OS, a taken
-// port, a failed SSH allow or a missing geo file stop the start, since the
-// unit would only crash-loop on them. Everything else warns and moves on.
+// port or a missing geo file stop the start, since the unit would only
+// crash-loop on them. Everything else warns and moves on. It leaves the
+// firewall alone.
 package setup
 
 import (
@@ -27,7 +28,7 @@ import (
 )
 
 // The public ports the agent listens on, plus UDP 53 when vless-xdns-direct
-// is on. UFW allows exactly these.
+// is on.
 var (
 	TCPPorts = []int{443, 2053, 2083, 2087, 8000, 8080, 8443, 8880}
 	UDPPorts = []int{8443}
@@ -48,11 +49,6 @@ var sysctls = [][2]string{
 	{"net.ipv4.tcp_max_syn_backlog", "10240"},
 	{"net.ipv4.tcp_fin_timeout", "25"},
 	{"net.core.netdev_max_backlog", "32768"},
-	{"net.netfilter.nf_conntrack_max", "1048576"},
-	{"net.netfilter.nf_conntrack_buckets", "262144"},
-	// Just over Go's default 2 h keepalive, so live flows keep refreshing.
-	{"net.netfilter.nf_conntrack_tcp_timeout_established", "7440"},
-	{"net.netfilter.nf_conntrack_tcp_timeout_time_wait", "30"},
 	{"net.core.somaxconn", "8192"},
 	{"net.core.optmem_max", "262144"},
 	{"net.ipv4.tcp_rmem", "4096 262144 33554432"},
@@ -100,14 +96,10 @@ func Run(e env.Env) error {
 	if _, err := os.Stat("/proc/user_beancounters"); err == nil {
 		logx.Info("OpenVZ detected, skipping the kernel tuning")
 	} else {
-		loadConntrack()
 		applySysctls("/proc/sys", sysctlConf)
 		addSwap(swapFile, "/etc/fstab")
 	}
 	capJournal(journaldConf)
-	if err := firewall(udp); err != nil {
-		return err
-	}
 	return fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour)
 }
 
@@ -188,24 +180,6 @@ func setUTC() {
 		return
 	}
 	logx.Info("Timezone set to UTC")
-}
-
-// loadConntrack loads nf_conntrack, which a fresh Debian box doesn't, so its
-// sysctls exist.
-func loadConntrack() {
-	const probe = "/proc/sys/net/netfilter/nf_conntrack_max"
-	if _, err := os.Stat(probe); err == nil {
-		return
-	}
-	err := ctnetlinkRequest()
-	if _, serr := os.Stat(probe); err == nil && serr != nil {
-		err = errors.New("the module didn't load")
-	}
-	if err != nil {
-		logx.Warn("Couldn't load nf_conntrack", "error", err)
-		return
-	}
-	logx.Info("Loaded nf_conntrack")
 }
 
 // applySysctls writes the sysctl file for boot and sets each key that differs

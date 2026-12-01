@@ -5,16 +5,10 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/compassvpn/agent/logx"
 )
-
-const ufw = "/usr/sbin/ufw"
 
 // socket is one line of /proc/net/{tcp,tcp6,udp,udp6}.
 type socket struct {
@@ -149,139 +143,4 @@ func checkPorts(tcpPorts, udpPorts []int) error {
 		return fmt.Errorf("ports in use: %s", strings.Join(taken, "; "))
 	}
 	return nil
-}
-
-// sshPorts returns the ports sshd listens on, else the ones sshd_config and
-// its drop-ins set, else 22. It keeps every port it finds.
-func sshPorts() []int {
-	var ports []int
-	owners := socketOwners()
-	for _, s := range readSockets("tcp", "tcp6") {
-		isSSHD := slices.ContainsFunc(owners[s.inode], func(p proc) bool { return p.name == "sshd" })
-		if s.listen && isSSHD && !slices.Contains(ports, s.port) {
-			ports = append(ports, s.port)
-		}
-	}
-	if len(ports) > 0 {
-		return ports
-	}
-	files, _ := filepath.Glob("/etc/ssh/sshd_config.d/*.conf")
-	for _, f := range append([]string{"/etc/ssh/sshd_config"}, files...) {
-		b, _ := os.ReadFile(f)
-		ports = append(ports, configPorts(string(b))...)
-	}
-	if len(ports) > 0 {
-		return ports
-	}
-	return []int{22}
-}
-
-// configPorts returns the Port values in an sshd_config file.
-func configPorts(text string) []int {
-	var ports []int
-	for _, line := range strings.Split(text, "\n") {
-		f := strings.Fields(strings.ReplaceAll(line, "=", " "))
-		if len(f) < 2 || !strings.EqualFold(f[0], "Port") {
-			continue
-		}
-		if p, err := strconv.Atoi(f[1]); err == nil && !slices.Contains(ports, p) {
-			ports = append(ports, p)
-		}
-	}
-	return ports
-}
-
-// firewall sets up UFW: allow SSH, deny incoming, allow outgoing, allow the
-// agent's ports, enable.
-func firewall(udp []int) error {
-	if _, err := os.Stat(ufw); err != nil {
-		if err := aptInstall("ufw"); err != nil {
-			logx.Warn("Couldn't install ufw, skipping the firewall", "error", err)
-			return nil
-		}
-		logx.Info("Installed ufw")
-	}
-	cmd := exec.Command(ufw, "status", "verbose")
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	status, _ := cmd.Output()
-	sshCmds, cmds := ufwCommands(string(status), sshPorts(), udp)
-	var ran []string
-	for _, args := range sshCmds {
-		// Never go on to enable the firewall without SSH.
-		if err := run(exec.Command(ufw, args...)); err != nil {
-			return err
-		}
-		ran = append(ran, strings.Join(args, " "))
-	}
-	for _, args := range cmds {
-		if err := run(exec.Command(ufw, args...)); err != nil {
-			logx.Warn("A ufw command failed", "error", err)
-			continue
-		}
-		ran = append(ran, strings.Join(args, " "))
-	}
-	if len(ran) > 0 {
-		logx.Info("Firewall updated", "ufw", strings.Join(ran, ", "))
-	}
-	return nil
-}
-
-// ufwCommands returns the ufw commands still needed, judged by `ufw status
-// verbose`: the SSH allows first, then the rest. An inactive firewall shows
-// no rules, so it gets every command; ufw skips the rules it has already.
-func ufwCommands(status string, ssh, udp []int) (sshCmds, cmds [][]string) {
-	active := strings.Contains(status, "Status: active")
-	for _, p := range ssh {
-		if !active || !allowed(status, p, "tcp") {
-			sshCmds = append(sshCmds, []string{"allow", fmt.Sprintf("%d/tcp", p)})
-		}
-	}
-	if !active || !strings.Contains(status, "deny (incoming)") {
-		cmds = append(cmds, []string{"default", "deny", "incoming"})
-	}
-	if !active || !strings.Contains(status, "allow (outgoing)") {
-		cmds = append(cmds, []string{"default", "allow", "outgoing"})
-	}
-	for _, rule := range []struct {
-		ports []int
-		proto string
-	}{{TCPPorts, "tcp"}, {udp, "udp"}} {
-		for _, p := range rule.ports {
-			if !active || !allowed(status, p, rule.proto) {
-				cmds = append(cmds, []string{"allow", fmt.Sprintf("%d/%s", p, rule.proto)})
-			}
-		}
-	}
-	if !active {
-		cmds = append(cmds, []string{"--force", "enable"})
-	}
-	return sshCmds, cmds
-}
-
-// allowed reports whether an IPv4 row of `ufw status` lets port/proto in from
-// anywhere. A port rule without a protocol covers both.
-func allowed(status string, port int, proto string) bool {
-	for _, line := range strings.Split(status, "\n") {
-		f := strings.Fields(line)
-		if len(f) >= 4 && (f[0] == fmt.Sprintf("%d/%s", port, proto) || f[0] == strconv.Itoa(port)) &&
-			(f[1] == "ALLOW" || f[1] == "LIMIT") && f[2] == "IN" && f[3] == "Anywhere" && (len(f) == 4 || f[4] == "#") {
-			return true
-		}
-	}
-	return false
-}
-
-// aptInstall installs a package, and refreshes the package lists and tries
-// again when the first try fails.
-func aptInstall(pkg string) error {
-	apt := func(args ...string) error {
-		cmd := exec.Command("apt-get", append([]string{"-q", "-o", "DPkg::Lock::Timeout=60"}, args...)...)
-		cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
-		return run(cmd)
-	}
-	if apt("install", "-y", pkg) == nil {
-		return nil
-	}
-	apt("update")
-	return apt("install", "-y", pkg)
 }

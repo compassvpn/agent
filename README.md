@@ -75,6 +75,9 @@ ports. Ports:
   UDP 53 (xray, only with vless-xdns-direct);
 - loopback: 25000 (vpn_config), 29100 (node-exporter), 29550 (xray-exporter), 54321 (xray API).
 
+The agent leaves the firewall alone. If you run one on the server or at your provider, open the
+public ports in it.
+
 Everything the agent keeps is in /compassvpn:
 
 ```
@@ -87,7 +90,7 @@ Everything the agent keeps is in /compassvpn:
 ```
 
 `run` can write only to data/, logs/ and run/. Outside /compassvpn are the units, the command link
-and what `setup` changes on the host: sysctls, swap, UFW, the journal cap, the UTC timezone and a
+and what `setup` changes on the host: sysctls, swap, the journal cap, the UTC timezone and a
 hostname line in /etc/hosts.
 
 ## DNS tunnel inbound
@@ -118,7 +121,7 @@ cloud/      Cloudflare DNS, WARP registration, public IP lookup
 run/        the main process: start order, supervisor, test and push loops
 tester/     link parser, link test, vpn_config
 metrics/    scrape, relabel, remote write
-setup/      host setup: sysctls, swap, conntrack, UFW, journald, geo files
+setup/      host setup: sysctls, swap, journald, geo files
 service/    systemd units, start, stop, configs, logs
 ```
 
