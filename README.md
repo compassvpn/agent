@@ -34,8 +34,8 @@ compassvpn-agent version     agent and tool versions
 /root/compassvpn/
 ├── compassvpn-agent
 ├── env
-├── data/   certificates, WARP accounts, geo files, links.txt
-├── logs/   xray_access.log
+├── data/   certificates, WARP accounts, geo files, config-links.txt
+├── logs/   xray and Caddy access and error logs, rotated at 100 MB, 2 kept
 └── run/    the generated xray and Caddy configs
 ```
 

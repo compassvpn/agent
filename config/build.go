@@ -252,7 +252,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 		loglevel = "debug"
 	}
 	r.Xray = dict{
-		"log": dict{"access": env.AccessLog, "error": "", "loglevel": loglevel, "dnsLog": e.On("DEBUG")}, // "" is stdout
+		"log": dict{"access": env.XrayAccessLog, "error": env.XrayErrorLog, "loglevel": loglevel, "dnsLog": e.On("DEBUG")},
 		// AsIs never matched ip rules against a domain, so anything aimed at
 		// the LAN or 169.254.169.254 walked through. IPIfNonMatch is no good
 		// either: the inboundTag warp rules always match, so its second pass

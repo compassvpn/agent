@@ -39,7 +39,7 @@ import (
 const (
 	caddyFile = env.RunDir + "/caddy.json"
 	xrayFile  = env.RunDir + "/xray.json"
-	linksFile = env.DataDir + "/links.txt"
+	linksFile = env.DataDir + "/config-links.txt"
 )
 
 // restartDelay is how long a tool that exited waits before it starts again.
@@ -158,7 +158,7 @@ func Main(e env.Env, version string) (err error) {
 	}
 	exporter := []string{"xray-exporter", "--listen", fmt.Sprint("127.0.0.1:", env.XrayExporterPort),
 		"--xray-endpoint", fmt.Sprint("127.0.0.1:", env.XrayAPIPort), "--user-traffic-metrics",
-		"--log-path", env.AccessLog, "--geoip-dir", env.GeoIPDir, "--log-level", level}
+		"--log-path", env.XrayAccessLog, "--geoip-dir", env.GeoIPDir, "--log-level", level}
 	if key := e["DBIP_KEY"]; key != "" {
 		// db-ip's full database instead of GeoLite2, updated daily.
 		exporter = append(exporter, "--dbip-key", key)
@@ -207,8 +207,8 @@ func Main(e env.Env, version string) (err error) {
 	}
 	wg.Go(func() { pushLoop(ctx, metrics.FromEnv(e, ip.IP), &vpn, tested) })
 
-	// The only goroutine that restarts xray from here on. Hourly: rotate the
-	// access log. A renewal needs nothing, since xray re-reads the cert files
+	// The only goroutine that restarts xray from here on. Hourly: rotate
+	// xray's logs (Caddy rolls its own). A renewal needs nothing, since xray re-reads the cert files
 	// every hour on its own. Every 5 minutes while WARP accounts are missing
 	// (signups are rate limited): register the rest, then move xray onto WARP.
 	wg.Go(func() {
@@ -234,8 +234,10 @@ func Main(e env.Env, version string) (err error) {
 			case <-ctx.Done():
 				return
 			case <-hourly.C:
-				if err := rotate(env.AccessLog, 100<<20, 2, time.Now()); err != nil {
-					logx.Warn("Couldn't rotate the access log", "error", err)
+				for _, f := range []string{env.XrayAccessLog, env.XrayErrorLog} {
+					if err := rotate(f, 100<<20, 2, time.Now()); err != nil {
+						logx.Warn("Couldn't rotate a log", "file", f, "error", err)
+					}
 				}
 			case <-retry.C:
 				n := warpNeed
@@ -311,7 +313,7 @@ func waitCert(ctx context.Context, domain string) (string, string, error) {
 			return crt, key, nil
 		}
 	}
-	return "", "", fmt.Errorf("no TLS cert for %s after 10 minutes, see Caddy's lines above", domain)
+	return "", "", fmt.Errorf("no TLS cert for %s after 10 minutes, see %s", domain, env.CaddyErrorLog)
 }
 
 // certFiles returns where Caddy stores the domain's cert and key, and whether

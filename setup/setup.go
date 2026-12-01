@@ -38,7 +38,7 @@ const (
 	sysctlConf   = "/etc/sysctl.d/99-compassvpn.conf"
 	journaldConf = "/etc/systemd/journald.conf.d/compassvpn.conf"
 	swapFile     = "/swapfile"
-	swapMB       = 2048
+	swapMB       = 1024
 )
 
 // sysctls are the kernel settings the node runs with.

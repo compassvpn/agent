@@ -14,6 +14,7 @@ import (
 	"github.com/caddyserver/certmagic"
 
 	"github.com/compassvpn/agent/config"
+	"github.com/compassvpn/agent/env"
 )
 
 // FallbackSocket is the abstract socket where xray's 2087 inbound sends
@@ -59,21 +60,27 @@ func Build(in Input) ([]byte, error) {
 		"listener_wrappers": list{dict{"wrapper": "proxy_protocol", "timeout": "5s"}, dict{"wrapper": "tls"}},
 		"protocols":         list{"h1", "h2c"},
 		"automatic_https":   dict{"disable": true},
+		"logs":              dict{},
 		"routes":            list{dict{"handle": top(nil)}, forbidden, decoy(in.Fake)},
 	}
 	issuer := dict{"module": "acme", "ca": certmagic.LetsEncryptProductionCA, "challenges": dict{"dns": dict{"provider": dict{"name": "cloudflare", "api_token": in.CFToken}}}}
 	// A client that hangs up mid-stream is routine for xhttp, so the proxy
-	// logs errors only, unless DEBUG is on. The admin API is off on purpose,
-	// so its logger, whose only line says so, is muted.
+	// logs errors only, unless DEBUG is on. At WARN the access log gets only
+	// 5xx replies. The admin API is off on purpose, so its logger, whose only
+	// line says so, is muted. Caddy rolls its files at 100 MB and keeps 2.
 	level, proxyLevel := "WARN", "ERROR"
 	if in.Debug {
 		level, proxyLevel = "DEBUG", "DEBUG"
 	}
+	file := func(name string) dict {
+		return dict{"output": "file", "filename": name, "roll_size_mb": 100, "roll_keep": 2}
+	}
 	return json.MarshalIndent(dict{
 		"admin": dict{"disabled": true, "config": dict{"persist": false}},
 		"logging": dict{"logs": dict{
-			"default": dict{"level": level, "exclude": list{"admin", "http.handlers.reverse_proxy"}},
-			"proxy":   dict{"level": proxyLevel, "include": list{"http.handlers.reverse_proxy"}},
+			"default": dict{"level": level, "writer": file(env.CaddyErrorLog), "exclude": list{"admin", "http.handlers.reverse_proxy", "http.log.access"}},
+			"proxy":   dict{"level": proxyLevel, "writer": file(env.CaddyErrorLog), "include": list{"http.handlers.reverse_proxy"}},
+			"access":  dict{"level": level, "writer": file(env.CaddyAccessLog), "include": list{"http.log.access"}},
 		}},
 		"apps": dict{
 			"http": dict{"servers": servers},
@@ -110,6 +117,7 @@ func server(in Input, port int) dict {
 		"listen":          list{fmt.Sprintf(":%d", port)},
 		"protocols":       protocols[port],
 		"automatic_https": dict{"disable": true},
+		"logs":            dict{},
 		"routes":          append(routes, decoy(in.Fake)),
 	}
 	if port == 2053 || port == 8443 {
