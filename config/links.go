@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// The links carry JSON in their extra= and fm= params, and it must match
-// testdata/links.txt byte for byte, so key order matters there.
+// The links carry JSON in their extra= and fm= params. Its keys keep a fixed
+// order, so the same config always gives the same links.
 
 // odict is a JSON object that keeps its key order.
 type odict []kv

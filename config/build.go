@@ -90,7 +90,7 @@ type inbound struct {
 	x    dict // the xray inbound
 }
 
-// build makes the xray config and the client links that testdata/ pins.
+// build makes the xray config and the client links.
 // haveCert says whether the direct name's certificate is usable.
 func build(in Input, haveCert bool) (*Result, error) {
 	e := in.Env

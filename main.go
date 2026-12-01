@@ -2,7 +2,7 @@
 
 // compassvpn-agent is the whole CompassVPN agent in one binary.
 //
-//	compassvpn-agent setup|start|stop|run|update|configs|logs|version
+//	compassvpn-agent setup|start|stop|run|configs|logs|version
 //	compassvpn-agent xray|caddy|node-exporter|xray-exporter [args]
 //
 // The second form runs a linked tool, each one the upstream code at the
@@ -51,8 +51,6 @@ func main() {
 		err = service.Stop()
 	case "run":
 		err = run.Main(load(), version)
-	case "update":
-		err = service.Update(version)
 	case "configs":
 		err = service.Configs()
 	case "logs":
@@ -99,7 +97,6 @@ func usage() {
 
   start [env_file]  install and start the agent (default ./env_file)
   stop              stop the agent and remove what start installed
-  update            update to the latest release
   configs           print the client links and their test results
   logs [args]       show the agent's logs (journalctl args, e.g. -f)
   version           print the agent and tool versions

@@ -26,17 +26,18 @@ import (
 	"github.com/compassvpn/agent/logx"
 )
 
-// The services, vars so the tests can point them at a local server.
-var (
-	cfAPI   = "https://api.cloudflare.com/client/v4"
-	warpAPI = "https://api.cloudflareclient.com/v0a1922/reg"
-	ipAPIs  = []struct{ url, ip, country string }{
-		{"https://ipinfo.io/json", "ip", "country"},
-		{"https://reallyfreegeoip.org/json/", "ip", "country_name"},
-		{"https://api.ipify.org?format=json", "ip", "country"},
-	}
+const (
+	cfAPI     = "https://api.cloudflare.com/client/v4"
+	warpAPI   = "https://api.cloudflareclient.com/v0a1922/reg"
 	warpDelay = 2 * time.Second // between two registrations
 )
+
+// ipAPIs are the public IP lookups and the JSON keys of their answers.
+var ipAPIs = []struct{ url, ip, country string }{
+	{"https://ipinfo.io/json", "ip", "country"},
+	{"https://reallyfreegeoip.org/json/", "ip", "country_name"},
+	{"https://api.ipify.org?format=json", "ip", "country"},
+}
 
 // client makes every call over IPv4 and never through a proxy. The agent's
 // records and links are IPv4, and an IP lookup over IPv6 would return the

@@ -1,5 +1,5 @@
 // Package service installs and manages the agent as systemd units and
-// implements the start, stop, update, configs and logs commands.
+// implements the start, stop, configs and logs commands.
 package service
 
 import (
@@ -24,7 +24,6 @@ const unitDir = "/etc/systemd/system/"
 // Every unit file Start may write. Stop removes them all.
 var unitNames = []string{
 	"compassvpn-agent.service",
-	"compassvpn-agent-update.service", "compassvpn-agent-update.timer",
 	"compassvpn-agent-redeploy.service", "compassvpn-agent-redeploy.timer",
 }
 
@@ -191,14 +190,10 @@ func newIdentifier() string {
 	return string(b)
 }
 
-// units returns the unit files for e by name: the agent, plus the update and
-// redeploy timers when AUTO_UPDATE and REDEPLOY_INTERVAL ask for them.
+// units returns the unit files for e by name: the agent, plus the redeploy
+// timer when REDEPLOY_INTERVAL asks for one.
 func units(e env.Env) map[string]string {
 	u := map[string]string{"compassvpn-agent.service": mainUnit}
-	if e.On("AUTO_UPDATE") {
-		u["compassvpn-agent-update.service"] = updateService
-		u["compassvpn-agent-update.timer"] = updateTimer
-	}
 	if cal := onCalendar(e["REDEPLOY_INTERVAL"]); cal != "" {
 		u["compassvpn-agent-redeploy.service"] = redeployService
 		u["compassvpn-agent-redeploy.timer"] = fmt.Sprintf(redeployTimer, cal)
@@ -261,26 +256,6 @@ Environment=XDG_DATA_HOME=/var/lib/compassvpn XDG_CONFIG_HOME=/var/lib/compassvp
 
 [Install]
 WantedBy=multi-user.target
-`
-
-const updateService = `[Unit]
-Description=CompassVPN agent update
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/compassvpn-agent update
-`
-
-const updateTimer = `[Unit]
-Description=Hourly CompassVPN agent update check
-
-[Timer]
-OnCalendar=hourly
-RandomizedDelaySec=10m
-Persistent=true
-
-[Install]
-WantedBy=timers.target
 `
 
 const redeployService = `[Unit]

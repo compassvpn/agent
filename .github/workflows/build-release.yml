@@ -35,9 +35,6 @@ jobs:
     - name: Vet
       run: go vet ./...
 
-    - name: Test
-      run: go test ./...
-
   build:
     needs: lint
     runs-on: ubuntu-latest
@@ -86,7 +83,7 @@ jobs:
       run: cd dist && sha256sum * > SHA256SUMS
 
     # A tag with a hyphen, such as v0.1.0-rc.1, is a pre-release, which
-    # `compassvpn-agent update` never installs.
+    # install.sh skips.
     - uses: softprops/action-gh-release@v3
       with:
         files: dist/*

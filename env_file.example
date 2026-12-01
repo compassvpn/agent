@@ -38,9 +38,6 @@ WARP_DOMAINS=
 # udp://8.8.8.8:53,udp://1.1.1.1:53).
 XRAY_INBOUNDS=vless-hu-direct,vless-hu-cdn,vless-tcp-tls-direct,vless-tcp-reality-direct,vless-xhttp-reality-direct,vless-hu-tls-direct,vless-hu-tls-cdn,vless-xhttp-quic-direct,vless-xhttp-quic-cdn,vless-xhttp-tls-direct,vless-xhttp-tls-cdn,vless-xhttp-direct,vless-xhttp-cdn
 
-# Check for updates hourly and apply them automatically. Use on/off.
-AUTO_UPDATE=off
-
 # The secret URL path that carries real proxy traffic - everything else hits the decoy.
 PROXY_PATH=compass
 

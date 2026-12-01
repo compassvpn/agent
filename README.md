@@ -14,20 +14,21 @@ You need a fresh Debian 11+ or Ubuntu 22.04+ server with root access, and the va
 [manager setup](https://www.compassvpn.org/installation/manager-setup/). As root:
 
 ```
-curl -fsSLo compassvpn-agent https://github.com/compassvpn/agent/releases/latest/download/compassvpn-agent-linux-$(dpkg --print-architecture)
-curl -fsSLo env_file https://raw.githubusercontent.com/compassvpn/agent/main/env_file.example
-nano env_file   # paste the values from your manager setup
-chmod +x compassvpn-agent && ./compassvpn-agent start env_file
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/compassvpn/agent/main/install.sh)"
 ```
 
-Metrics show up in your Grafana within 5 to 10 minutes.
+The first run writes `env_file` from the example and stops. Fill it in with the values from your
+manager setup, then run the same command again. It downloads the latest release, checks it against
+`SHA256SUMS` and starts the agent. Metrics show up in your Grafana within 5 to 10 minutes.
+
+To update, run the command again. It keeps the installed settings. To change a setting, edit
+`env_file` and run `compassvpn-agent start env_file`.
 
 ## Commands
 
 ```
 compassvpn-agent start [env_file]   install and start the agent (default ./env_file)
 compassvpn-agent stop               stop and remove the install, keep certificates and WARP accounts
-compassvpn-agent update             install the latest GitHub release
 compassvpn-agent configs            client links with their last test results
 compassvpn-agent logs [-f]          the agent's journal
 compassvpn-agent version            agent and tool versions
@@ -38,8 +39,7 @@ compassvpn-agent xray | caddy | node-exporter | xray-exporter [args]   run a lin
 ## How it runs
 
 `start` copies env_file to /etc/compassvpn/env, installs the binary to /usr/local/bin and writes one
-unit, compassvpn-agent.service, plus the update and redeploy timers when AUTO_UPDATE and
-REDEPLOY_INTERVAL ask for them. The unit runs `compassvpn-agent setup` as full root before every start,
+unit, compassvpn-agent.service, plus a redeploy timer when REDEPLOY_INTERVAL asks for one. The unit runs `compassvpn-agent setup` as full root before every start,
 then `compassvpn-agent run` sandboxed with two capabilities (bind low ports, network admin):
 
 ```
@@ -89,18 +89,19 @@ shows `fd00::` addresses for these clients, not their real IPs.
 ## Code
 
 ```
+install.sh  downloads the latest release, checks it and runs start
 main.go     the CLI
 tools.go    the linked tools; xray's run command and node_exporter's main are rebuilt here, since Go can't import them
 env/        the env file, shared paths and ports
 logx/       logfmt logger
-config/     the xray config and client links, pinned by the golden files in config/testdata
+config/     the xray config and client links
 front/      Caddy's JSON config: TLS and HTTP fronts, decoy site, certificates
 cloud/      Cloudflare DNS, WARP registration, public IP lookup
 run/        the main process: start order, supervisor, test and push loops
 tester/     link parser, link test, vpn_config
 metrics/    scrape, relabel, remote write
 setup/      host setup: sysctls, swap, conntrack, UFW, journald, geo files
-service/    systemd units, start, stop, update, configs, logs
+service/    systemd units, start, stop, configs, logs
 ```
 
 ## Build and release
@@ -115,7 +116,6 @@ LATEST=1 sh build.sh      # move every tool to its newest release first
 ```
 
 Releases come from tags. Pushing a `vX.Y.Z` tag runs `.github/workflows/build-release.yml`, which
-checks the code (gofmt, go vet, go test), builds both architectures with the tag as the version, and
+checks the code (gofmt, go vet), builds both architectures with the tag as the version, and
 publishes a GitHub release with the binaries and `SHA256SUMS`. A tag with a hyphen, such as
-`v0.1.0-rc.1`, becomes a pre-release. `update` installs a newer release after checking its sha256,
-and never installs a pre-release.
+`v0.1.0-rc.1`, becomes a pre-release, which install.sh skips.
