@@ -27,12 +27,14 @@ If applicable, add screenshots to help explain your problem.
 **Environment (please complete the following information):**
 
 *   **Server OS:** [e.g., Ubuntu 24.04]
-*   **Agent version:** [the output of `compassvpn-agent version`]
-*   **Settings:** Which settings did you change in `/root/compassvpn/env`?
+*   **Modifications:**
+    *   Did you modify `env_file` manually?
+    *   Did you modify any core configuration files (e.g., `xray-config`, `nginx`, ...)? [Yes/No - If Yes, please briefly describe]
+    *   Did you modify any scripts? [Yes/No - If Yes, please specify which script(s)]
 
 
 **Logs**
-Please run `compassvpn-agent logs` and then paste the output here. Use code blocks.
+Please run `./agent.sh logs` and then paste the output here. Use code blocks.
 
 
 **Additional context**

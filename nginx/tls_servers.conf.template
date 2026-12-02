@@ -1,0 +1,179 @@
+# hu tls (2053)
+server {
+    listen 2053 ssl reuseport;
+    listen [::]:2053 ssl reuseport;
+    http2 on;
+
+    ssl_certificate /root/.acme.sh/${DIRECT_SUBDOMAIN}_ecc/fullchain.cer;
+    ssl_certificate_key /root/.acme.sh/${DIRECT_SUBDOMAIN}_ecc/${DIRECT_SUBDOMAIN}.key;
+    ssl_protocols TLSv1.3;
+
+    if ($is_forbidden_path = 1) {
+        return 403;
+    }
+
+    location = /${NGINX_PATH}/tls/direct/1 {
+        if ($http_upgrade != "websocket") {
+            return 404;
+        }
+        access_log off;
+        proxy_pass http://xray:2054;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Host $host;
+        proxy_redirect off;
+        # The 60s default cut quiet tunnels every minute and caused reconnect storms.
+        proxy_read_timeout 315;
+        proxy_socket_keepalive on;
+    }
+
+    location = /${NGINX_PATH}/tls/cdn/1 {
+        if ($http_upgrade != "websocket") {
+            return 404;
+        }
+        access_log off;
+        proxy_pass http://xray:2055;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $cdn_client_ip;
+        proxy_set_header Host $host;
+        proxy_redirect off;
+        proxy_read_timeout 315;
+        proxy_socket_keepalive on;
+    }
+
+    include /etc/nginx/locations.d/2053/replicas.conf;
+
+    # Everything else gets the decoy site.
+    location / {
+        sub_filter $proxy_host $host;
+        sub_filter_once off;
+        set $website ${FAKE_WEBSITE};
+        proxy_pass https://$website;
+
+        proxy_set_header Host $proxy_host;
+        proxy_http_version 1.1;
+        proxy_cache_bypass $http_upgrade;
+        proxy_ssl_server_name on;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Forwarded $proxy_add_forwarded;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+}
+
+# xhttp quic + tls (8443)
+# Split by path: CF reaches the origin over TCP only, so quic cdn looks like tls here.
+server {
+    # quic direct (h3)
+    listen 8443 quic reuseport;
+    listen [::]:8443 quic reuseport;
+    # tls (h2), plus quic cdn via CF
+    listen 8443 ssl reuseport;
+    listen [::]:8443 ssl reuseport;
+    http2 on;
+
+    ssl_certificate /root/.acme.sh/${DIRECT_SUBDOMAIN}_ecc/fullchain.cer;
+    ssl_certificate_key /root/.acme.sh/${DIRECT_SUBDOMAIN}_ecc/${DIRECT_SUBDOMAIN}.key;
+    ssl_protocols TLSv1.3;
+    ssl_early_data on;
+
+    add_header Alt-Svc 'h3=":8443"; ma=86400' always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+    add_header QUIC-Status $http3;
+
+    if ($is_forbidden_path = 1) {
+        return 403;
+    }
+
+    location /${NGINX_PATH}/quic/direct/1 {
+        access_log off;
+        grpc_pass grpc://xray_8444;
+        grpc_set_header X-Forwarded-For $remote_addr;
+        grpc_read_timeout 315;
+        grpc_send_timeout 5m;
+        client_body_timeout 5m;
+        client_max_body_size 0;
+        grpc_buffer_size 16k;
+        # xray's CORS headers; only its browser dialer needs them
+        grpc_hide_header Access-Control-Allow-Origin;
+        grpc_hide_header Access-Control-Allow-Credentials;
+    }
+
+    location /${NGINX_PATH}/quic/cdn/1 {
+        access_log off;
+        grpc_pass grpc://xray_8445;
+        grpc_set_header X-Forwarded-For $cdn_client_ip;
+        grpc_read_timeout 315;
+        grpc_send_timeout 5m;
+        client_body_timeout 5m;
+        client_max_body_size 0;
+        grpc_buffer_size 16k;
+        grpc_hide_header Access-Control-Allow-Origin;
+        grpc_hide_header Access-Control-Allow-Credentials;
+    }
+
+    location /${NGINX_PATH}/tls/direct/1 {
+        access_log off;
+        grpc_pass grpc://xray_8446;
+        grpc_set_header X-Forwarded-For $remote_addr;
+        grpc_read_timeout 315;
+        grpc_send_timeout 5m;
+        client_body_timeout 5m;
+        client_max_body_size 0;
+        grpc_buffer_size 16k;
+        grpc_hide_header Access-Control-Allow-Origin;
+        grpc_hide_header Access-Control-Allow-Credentials;
+    }
+
+    location /${NGINX_PATH}/tls/cdn/1 {
+        access_log off;
+        grpc_pass grpc://xray_8447;
+        grpc_set_header X-Forwarded-For $cdn_client_ip;
+        grpc_read_timeout 315;
+        grpc_send_timeout 5m;
+        client_body_timeout 5m;
+        client_max_body_size 0;
+        grpc_buffer_size 16k;
+        grpc_hide_header Access-Control-Allow-Origin;
+        grpc_hide_header Access-Control-Allow-Credentials;
+    }
+
+    include /etc/nginx/locations.d/8443/replicas.conf;
+
+    # Everything else gets the decoy site.
+    location / {
+        sub_filter $proxy_host $host;
+        sub_filter_once off;
+        set $website ${FAKE_WEBSITE};
+        proxy_pass https://$website;
+
+        proxy_set_header Host $proxy_host;
+        proxy_http_version 1.1;
+        proxy_cache_bypass $http_upgrade;
+        proxy_ssl_server_name on;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header Forwarded $proxy_add_forwarded;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+}
