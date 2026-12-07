@@ -22,7 +22,7 @@ The first run writes /root/compassvpn/env and stops. Fill it in, then run `compa
 
 ```
 compassvpn-agent start       install and start with /root/compassvpn/env
-compassvpn-agent stop        stop and remove the units, keep /root/compassvpn
+compassvpn-agent stop        stop and remove the unit, keep /root/compassvpn
 compassvpn-agent configs     client links and their last test results
 compassvpn-agent logs [-f]   the agent's journal
 compassvpn-agent version     agent and tool versions

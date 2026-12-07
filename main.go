@@ -98,7 +98,7 @@ func usage() {
 	fmt.Fprint(os.Stderr, `usage: compassvpn-agent <command>
 
   start        install this binary in /root/compassvpn and start it with /root/compassvpn/env
-  stop         stop the agent and remove its units, keep /root/compassvpn and this command
+  stop         stop the agent and remove its unit, keep /root/compassvpn and this command
   configs      print the client links and their test results
   logs [args]  show the agent's logs (journalctl args, e.g. -f)
   version      print the agent and tool versions
