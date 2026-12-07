@@ -1,8 +1,7 @@
 # Compass VPN Agent
 
-One Go binary that turns a fresh server into an [Xray](https://github.com/XTLS/Xray-core) VPN node
-and pushes its metrics to your manager's Grafana. It links xray-core, Caddy, node_exporter and
-xray-exporter. [Guide](https://www.compassvpn.org/installation/)
+One binary that turns a fresh server into an [Xray](https://github.com/XTLS/Xray-core) VPN node
+and sends its metrics to Grafana. [Guide](https://www.compassvpn.org/installation/)
 
 ## Install
 
@@ -18,13 +17,20 @@ The first run writes /root/compassvpn/env and stops. Fill it in, then run `compa
 - Change a setting: edit /root/compassvpn/env, then run `compassvpn-agent start`.
 - Remove: `compassvpn-agent stop`, then `rm -rf /root/compassvpn /usr/local/bin/compassvpn-agent`.
 
+## Ports
+
+If the server has a firewall, open these:
+
+- TCP: 443, 2053, 2083, 2087, 8000, 8080, 8443, 8880
+- UDP: 53, 8443
+
 ## Commands
 
 ```
 compassvpn-agent start       install and start with /root/compassvpn/env
 compassvpn-agent stop        stop and remove the unit, keep /root/compassvpn
 compassvpn-agent configs     client links and their last test results
-compassvpn-agent logs [-f]   the agent's journal
+compassvpn-agent logs [-f]   the agent's logs
 compassvpn-agent version     agent and tool versions
 ```
 
@@ -35,27 +41,18 @@ compassvpn-agent version     agent and tool versions
 ├── compassvpn-agent
 ├── env
 ├── data/   certificates, WARP accounts, geo files, config-links.txt
-├── logs/   xray and Caddy access and error logs, rotated at 100 MB, 2 kept
-└── run/    the generated xray and Caddy configs
+├── logs/   xray and Caddy logs
+└── run/    generated xray and Caddy configs
 ```
 
-`setup` also tunes the host: sysctls, swap, the journal cap and the UTC timezone.
-
-## Ports
-
-The agent leaves the firewall alone. If you run one, open:
-
-- TCP 443, 2053, 2083, 2087, 8080, 8443 and 8880, and UDP 8443
-- TCP 8000 with `vless-raw-http-direct`
-- UDP 53 with `vless-xdns-direct`, which also adds an NS record, `c.<zone>` or the next free
-  letter, for the node's direct name
+The agent also sets sysctls, adds swap, caps the journal and sets the timezone to UTC.
 
 ## Build
 
 ```
 sh build.sh              # dist/compassvpn-agent-linux-amd64 and -arm64
-LATEST=1 sh build.sh     # move every tool to its newest release first
+LATEST=1 sh build.sh     # update every tool to its newest release first
 ```
 
-Pushing a `vX.Y.Z` tag publishes a release. A tag with a hyphen is a pre-release, which install.sh
+Pushing a `vX.Y.Z` tag publishes a release. Tags with a hyphen are pre-releases, which install.sh
 skips.
