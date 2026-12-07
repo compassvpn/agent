@@ -1,0 +1,552 @@
+[
+  {
+    "name": "vless-hu-direct",
+    "link": "vless://$config_id@$direct_subdomain:8080?type=httpupgrade&host=$direct_subdomain&path=%2F$proxy_path%2Fnontls%2Fdirect&security=none&encryption=$vless_enc_encryption#vless-hu-direct",
+    "cloudflare": false,
+    "inbound": {
+      "tag": "vless-hu-direct",
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "$vless_enc_decryption"
+      },
+      "streamSettings": {
+        "network": "httpupgrade",
+        "httpupgradeSettings": {
+          "path": "/$proxy_path/nontls/direct"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-hu-cdn",
+    "link": "vless://$config_id@$cf_clean_ip_domain:8080?type=httpupgrade&host=$subdomain&path=%2F$proxy_path%2Fnontls%2Fcdn&security=none&encryption=$vless_enc_encryption#vless-hu-cdn",
+    "cloudflare": true,
+    "inbound": {
+      "tag": "vless-hu-cdn",
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "$vless_enc_decryption"
+      },
+      "streamSettings": {
+        "network": "httpupgrade",
+        "httpupgradeSettings": {
+          "path": "/$proxy_path/nontls/cdn"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-tcp-tls-direct",
+    "link": "vless://$config_id@$direct_subdomain:2087?type=tcp&security=tls&flow=xtls-rprx-vision&fp=chrome&alpn=h2&sni=$direct_subdomain#vless-tcp-tls-direct",
+    "cloudflare": false,
+    "inbound": {
+      "tag": "vless-tcp-tls-direct",
+      "listen": "0.0.0.0",
+      "port": 2087,
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "flow": "xtls-rprx-vision",
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "none",
+        "fallbacks": [
+            {
+                "dest": "$fallback",
+                "xver": 1
+            }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "$cert_file",
+              "keyFile": "$key_file"
+            }
+          ],
+          "minVersion": "1.3",
+          "rejectUnknownSni": true
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-tcp-reality-direct",
+    "link": "vless://$config_id@$direct_subdomain:2083?type=tcp&security=reality&flow=xtls-rprx-vision&fp=chrome&pbk=$reality_public_key&sid=2083&sni=$reality_sni&spx=%2F#vless-tcp-reality-direct",
+    "cloudflare": false,
+    "inbound": {
+      "tag": "vless-tcp-reality-direct",
+      "listen": "0.0.0.0",
+      "port": 2083,
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "flow": "xtls-rprx-vision",
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "target": "$reality_sni:443",
+          "xver": 0,
+          "serverNames": [
+            "$reality_sni"
+          ],
+          "privateKey": "$reality_private_key",
+          "shortIds": [
+            "2083"
+          ]
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-xhttp-reality-direct",
+    "link": "vless://$config_id@$direct_subdomain:443?type=xhttp&mode=auto&path=%2F$proxy_path%2Freality%2Fdirect&security=reality&fp=chrome&pbk=$reality_public_key&sid=0443&sni=$reality_sni&spx=%2F#vless-xhttp-reality-direct",
+    "cloudflare": false,
+    "inbound": {
+      "tag": "vless-xhttp-reality-direct",
+      "listen": "0.0.0.0",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "realitySettings": {
+          "target": "$reality_sni:443",
+          "xver": 0,
+          "serverNames": [
+            "$reality_sni"
+          ],
+          "privateKey": "$reality_private_key",
+          "shortIds": [
+            "0443"
+          ]
+        },
+        "xhttpSettings": {
+          "path": "/$proxy_path/reality/direct",
+          "mode": "auto"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-hu-tls-direct",
+    "link": "vless://$config_id@$direct_subdomain:2053?type=httpupgrade&host=$direct_subdomain&path=%2F$proxy_path%2Ftls%2Fdirect&security=tls&fp=chrome&alpn=http%2F1.1&sni=$direct_subdomain#vless-hu-tls-direct",
+    "cloudflare": false,
+    "inbound": {
+      "tag": "vless-hu-tls-direct",
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "httpupgrade",
+        "httpupgradeSettings": {
+          "path": "/$proxy_path/tls/direct"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+    "name": "vless-hu-tls-cdn",
+    "link": "vless://$config_id@$cf_clean_ip_domain:2053?type=httpupgrade&host=$subdomain&path=%2F$proxy_path%2Ftls%2Fcdn&security=tls&fp=chrome&alpn=http%2F1.1&sni=$subdomain&encryption=$vless_enc_encryption#vless-hu-tls-cdn",
+    "cloudflare": true,
+    "inbound": {
+      "tag": "vless-hu-tls-cdn",
+      "protocol": "vless",
+      "settings": {
+        "users": [
+          {
+            "id": "$config_id"
+          }
+        ],
+        "decryption": "$vless_enc_decryption"
+      },
+      "streamSettings": {
+        "network": "httpupgrade",
+        "httpupgradeSettings": {
+          "path": "/$proxy_path/tls/cdn"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ]
+      }
+    }
+  },
+  {
+      "name": "vless-xhttp-quic-direct",
+      "link": "vless://$config_id@$direct_subdomain:8443?type=xhttp&mode=auto&path=%2F$proxy_path%2Fquic%2Fdirect&security=tls&fp=chrome&alpn=h3&sni=$direct_subdomain#vless-xhttp-quic-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-xhttp-quic-direct",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "none"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/quic/direct",
+            "mode": "auto"
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xhttp-quic-cdn",
+      "link": "vless://$config_id@$cf_clean_ip_domain:8443?type=xhttp&mode=auto&path=%2F$proxy_path%2Fquic%2Fcdn&security=tls&fp=chrome&alpn=h3&sni=$subdomain&extra=$xhttp_extra&encryption=$vless_enc_encryption#vless-xhttp-quic-cdn",
+      "cloudflare": true,
+      "inbound": {
+        "tag": "vless-xhttp-quic-cdn",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/quic/cdn",
+            "mode": "auto",
+            "xPaddingObfsMode": true,
+            "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish",
+            "xPaddingKey": "pref",
+            "sessionIDPlacement": "cookie",
+            "sessionIDKey": "sid",
+            "seqPlacement": "cookie",
+            "seqKey": "rev"
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xhttp-tls-direct",
+      "link": "vless://$config_id@$direct_subdomain:8443?type=xhttp&mode=auto&path=%2F$proxy_path%2Ftls%2Fdirect&security=tls&fp=chrome&alpn=h2&sni=$direct_subdomain#vless-xhttp-tls-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-xhttp-tls-direct",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "none"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/tls/direct",
+            "mode": "auto"
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xhttp-tls-cdn",
+      "link": "vless://$config_id@$cf_clean_ip_domain:8443?type=xhttp&mode=auto&path=%2F$proxy_path%2Ftls%2Fcdn&security=tls&fp=chrome&alpn=h2&sni=$subdomain&extra=$xhttp_extra&encryption=$vless_enc_encryption#vless-xhttp-tls-cdn",
+      "cloudflare": true,
+      "inbound": {
+        "tag": "vless-xhttp-tls-cdn",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/tls/cdn",
+            "mode": "auto",
+            "xPaddingObfsMode": true,
+            "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish",
+            "xPaddingKey": "pref",
+            "sessionIDPlacement": "cookie",
+            "sessionIDKey": "sid",
+            "seqPlacement": "cookie",
+            "seqKey": "rev"
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xhttp-direct",
+      "link": "vless://$config_id@$direct_subdomain:8880?type=xhttp&mode=auto&host=$direct_subdomain:8880&path=%2F$proxy_path%2Fnontls%2Fdirect&security=none&extra=$xhttp_direct_extra&encryption=$vless_enc_encryption#vless-xhttp-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-xhttp-direct",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/nontls/direct",
+            "host": "$direct_subdomain",
+            "xPaddingObfsMode": true,
+            "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish",
+            "xPaddingKey": "pref",
+            "sessionIDPlacement": "cookie",
+            "sessionIDKey": "sid",
+            "seqPlacement": "cookie",
+            "seqKey": "rev"
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xhttp-cdn",
+      "link": "vless://$config_id@$cf_clean_ip_domain:8880?type=xhttp&mode=auto&host=$subdomain:8880&path=%2F$proxy_path%2Fnontls%2Fcdn&security=none&extra=$xhttp_cdn_extra&encryption=$vless_enc_encryption#vless-xhttp-cdn",
+      "cloudflare": true,
+      "inbound": {
+        "tag": "vless-xhttp-cdn",
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "xhttp",
+          "xhttpSettings": {
+            "path": "/$proxy_path/nontls/cdn",
+            "host": "$subdomain",
+            "xPaddingObfsMode": true,
+            "xPaddingPlacement": "cookie",
+            "xPaddingMethod": "tokenish",
+            "xPaddingKey": "pref",
+            "sessionIDPlacement": "cookie",
+            "sessionIDKey": "sid",
+            "seqPlacement": "cookie",
+            "seqKey": "rev",
+            "scMaxBufferedPosts": 1000
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-raw-http-direct",
+      "link": "vless://$config_id@$direct_subdomain:8000?type=tcp&headerType=none&security=none&encryption=$vless_enc_encryption_raw_http&fm=$raw_http_fm#vless-raw-http-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-raw-http-direct",
+        "listen": "0.0.0.0",
+        "port": 8000,
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption_raw_http"
+        },
+        "streamSettings": {
+          "network": "raw"
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    },
+    {
+      "name": "vless-xdns-direct",
+      "link": "vless://$config_id@$xdns_resolver?type=kcp&security=none&encryption=$vless_enc_encryption&mtu=$xdns_client_mtu&tti=200&kcp_mtu=$xdns_client_mtu&kcp_tti=200&fm=$xdns_fm#vless-xdns-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-xdns-direct",
+        "listen": "$host_ip",
+        "port": 53,
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "kcp",
+          "kcpSettings": {
+            "mtu": 200,
+            "tti": 200
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
+    }
+]

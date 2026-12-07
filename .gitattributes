@@ -3,12 +3,9 @@
 
 # Explicitly force LF for execution-critical files
 *.sh text eol=lf
-*.py text eol=lf
 
-# Configuration and Infrastructure
-env_file text eol=lf
-env_file.example text eol=lf
-docker-compose.yml text eol=lf
+# Configuration
+env.example text eol=lf
 *.json text eol=lf
 
 # Documentation
