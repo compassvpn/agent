@@ -19,8 +19,10 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -207,10 +209,17 @@ func Main(e env.Env, version string) (err error) {
 	}
 	wg.Go(func() { pushLoop(ctx, metrics.FromEnv(e, ip.IP), &vpn, tested) })
 
+	var redeploy <-chan time.Time
+	if at, ok := redeployAt(e["REDEPLOY_INTERVAL"], time.Now()); ok {
+		redeploy = time.After(time.Until(at))
+		logx.Info("Restart scheduled", "at", at.Format(time.RFC3339))
+	}
+
 	// The only goroutine that restarts xray from here on. Hourly: rotate
 	// xray's logs (Caddy rolls its own). A renewal needs nothing, since xray re-reads the cert files
 	// every hour on its own. Every 5 minutes while WARP accounts are missing
 	// (signups are rate limited): register the rest, then move xray onto WARP.
+	// When REDEPLOY_INTERVAL is due: stop the agent, and systemd starts it again.
 	wg.Go(func() {
 		reload := func(c, k string) error {
 			res, err := build(c, k)
@@ -232,6 +241,10 @@ func Main(e env.Env, version string) (err error) {
 		for {
 			select {
 			case <-ctx.Done():
+				return
+			case <-redeploy:
+				logx.Info("Restarting for REDEPLOY_INTERVAL")
+				cancel()
 				return
 			case <-hourly.C:
 				for _, f := range []string{env.XrayAccessLog, env.XrayErrorLog} {
@@ -264,6 +277,28 @@ func Main(e env.Env, version string) (err error) {
 	})
 	<-ctx.Done()
 	return nil
+}
+
+var intervalRe = regexp.MustCompile(`^([0-9]+)([dm])$`)
+
+// redeployAt returns when REDEPLOY_INTERVAL restarts an agent that started at
+// start: 04:00 UTC on the date N days (Nd) or N months (Nm) after its start
+// date, so an agent restarted at 04:00 keeps the same schedule. It returns
+// false for an empty or invalid interval, 0d and 0m included.
+func redeployAt(interval string, start time.Time) (time.Time, bool) {
+	m := intervalRe.FindStringSubmatch(interval)
+	if m == nil {
+		return time.Time{}, false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil || n == 0 {
+		return time.Time{}, false
+	}
+	t := start.UTC().AddDate(0, 0, n)
+	if m[2] == "m" {
+		t = start.UTC().AddDate(0, n, 0)
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), 4, 0, 0, 0, time.UTC), true
 }
 
 // publicIP looks up the public IP and country, up to 5 tries 10 s apart.

@@ -1,4 +1,4 @@
-// Package service installs and manages the agent as systemd units and
+// Package service installs and manages the agent as a systemd unit and
 // implements the start, stop, configs and logs commands.
 package service
 
@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/compassvpn/agent/env"
@@ -20,17 +19,14 @@ import (
 	"github.com/compassvpn/agent/setup"
 )
 
-const unitDir = "/etc/systemd/system/"
-
-// Every unit file Start may write. Stop removes them all.
-var unitNames = []string{
-	"compassvpn-agent.service",
-	"compassvpn-agent-redeploy.service", "compassvpn-agent-redeploy.timer",
-}
+const (
+	unit     = "compassvpn-agent.service"
+	unitFile = "/etc/systemd/system/" + unit
+)
 
 // Start installs this binary in env.Dir and links the compassvpn-agent command
 // to it. A first install writes the example env file and stops, so it can be
-// filled in. After that it writes the units and starts the agent.
+// filled in. After that it writes the unit and starts the agent.
 func Start(version, example string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("start needs root")
@@ -74,35 +70,17 @@ func Start(version, example string) error {
 		logx.Info("Added an IDENTIFIER to the env file", "identifier", e["IDENTIFIER"])
 	}
 
-	want := units(e)
-	enable := []string{"compassvpn-agent.service"}
-	var gone []string
-	for _, name := range unitNames {
-		if u, ok := want[name]; ok {
-			if err := install(unitDir+name, strings.NewReader(u), 0o644); err != nil {
-				return err
-			}
-			if strings.HasSuffix(name, ".timer") {
-				enable = append(enable, name)
-			}
-		} else if _, err := os.Stat(unitDir + name); err == nil {
-			gone = append(gone, name)
-		}
-	}
-	if err := stopUnits(gone); err != nil {
+	if err := install(unitFile, strings.NewReader(mainUnit), 0o644); err != nil {
 		return err
-	}
-	for _, name := range gone {
-		os.Remove(unitDir + name)
 	}
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
 	}
-	// restart, not enable --now, so a running timer picks up a new OnCalendar.
-	if err := systemctl(append([]string{"enable"}, enable...)...); err != nil {
+	// restart, not enable --now, so a running agent picks up the new env and binary.
+	if err := systemctl("enable", unit); err != nil {
 		return err
 	}
-	if err := systemctl(append([]string{"restart"}, enable...)...); err != nil {
+	if err := systemctl("restart", unit); err != nil {
 		return err
 	}
 	logx.Info("Agent started", "version", version, "links", "compassvpn-agent configs")
@@ -138,23 +116,17 @@ func installSelf() error {
 	return nil
 }
 
-// Stop stops the agent and removes its units. env.Dir and the command stay, so
+// Stop stops the agent and removes its unit. env.Dir and the command stay, so
 // start brings it back with the same settings, certificates and WARP accounts.
 func Stop() error {
 	if os.Geteuid() != 0 {
 		return errors.New("stop needs root")
 	}
-	var names []string
-	for _, name := range unitNames {
-		if _, err := os.Stat(unitDir + name); err == nil {
-			names = append(names, name)
+	if _, err := os.Stat(unitFile); err == nil {
+		if err := systemctl("disable", "--now", unit); err != nil {
+			return err
 		}
-	}
-	if err := stopUnits(names); err != nil {
-		return err
-	}
-	for _, name := range names {
-		os.Remove(unitDir + name)
+		os.Remove(unitFile)
 	}
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
@@ -168,21 +140,6 @@ func Logs(args []string) error {
 	cmd := exec.Command("journalctl", append([]string{"-u", "compassvpn-agent", "--no-pager", "-n", "100"}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd.Run()
-}
-
-// stopUnits disables and stops the main service and the timers among names.
-// The oneshot services only ever run from their timers.
-func stopUnits(names []string) error {
-	var stop []string
-	for _, name := range names {
-		if name == "compassvpn-agent.service" || strings.HasSuffix(name, ".timer") {
-			stop = append(stop, name)
-		}
-	}
-	if len(stop) == 0 {
-		return nil
-	}
-	return systemctl(append([]string{"disable", "--now"}, stop...)...)
 }
 
 var emptyIdentifier = regexp.MustCompile(`(?m)^IDENTIFIER=[ \t]*\r?$`)
@@ -210,42 +167,6 @@ func newIdentifier() string {
 		b[i] = chars[n.Int64()]
 	}
 	return string(b)
-}
-
-// units returns the unit files for e by name: the agent, plus the redeploy
-// timer when REDEPLOY_INTERVAL asks for one.
-func units(e env.Env) map[string]string {
-	u := map[string]string{"compassvpn-agent.service": mainUnit}
-	if cal := onCalendar(e["REDEPLOY_INTERVAL"]); cal != "" {
-		u["compassvpn-agent-redeploy.service"] = redeployService
-		u["compassvpn-agent-redeploy.timer"] = fmt.Sprintf(redeployTimer, cal)
-	}
-	return u
-}
-
-var intervalRe = regexp.MustCompile(`^([0-9]+)([dm])$`)
-
-// onCalendar maps REDEPLOY_INTERVAL to a timer's OnCalendar: Nd is every N
-// days, Nm every N months, at 04:00. It returns "" for anything else, 0d and
-// 0m included. systemd rejects a step past the end of the field, so 31d and up
-// runs on day 1 and 12m and up in January.
-func onCalendar(interval string) string {
-	m := intervalRe.FindStringSubmatch(interval)
-	if m == nil {
-		return ""
-	}
-	n, err := strconv.Atoi(m[1])
-	switch {
-	case err != nil || n == 0:
-		return ""
-	case m[2] == "d" && n >= 31:
-		return "*-*-1 04:00:00"
-	case m[2] == "d":
-		return fmt.Sprintf("*-*-1/%d 04:00:00", n)
-	case n >= 12:
-		return "*-1-1 04:00:00"
-	}
-	return fmt.Sprintf("*-1/%d-1 04:00:00", n)
 }
 
 // mainUnit runs the host steps as full root in ExecStartPre, then the agent
@@ -280,24 +201,6 @@ Environment=XDG_DATA_HOME=%[2]s XDG_CONFIG_HOME=%[2]s/config XDG_CACHE_HOME=%[2]
 [Install]
 WantedBy=multi-user.target
 `, env.Bin, env.DataDir, env.LogDir, env.RunDir, env.AssetDir)
-
-const redeployService = `[Unit]
-Description=CompassVPN agent redeploy
-
-[Service]
-Type=oneshot
-ExecStart=systemctl restart compassvpn-agent.service
-`
-
-const redeployTimer = `[Unit]
-Description=CompassVPN agent redeploy
-
-[Timer]
-OnCalendar=%s
-
-[Install]
-WantedBy=timers.target
-`
 
 // install writes r to path through a temp file and a rename, so a reader or a
 // running binary never sees half a file.
