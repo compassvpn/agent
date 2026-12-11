@@ -1,0 +1,32 @@
+# setup loads this with `nft -f -` when ANTI_ABUSE is on. Declaring the table
+# before deleting it lets a reload replace it whole.
+table inet compassvpn_torrent
+delete table inet compassvpn_torrent
+
+table inet compassvpn_torrent {
+	chain output {
+		type filter hook output priority -10; policy accept;
+
+		# DHT queries and replies: "d1:ad2:id20:" and "d1:rd2:id20:"
+		udp dport != { 53, 443 } @ih,0,96 0x64313a6164323a696432303a limit rate 6/minute log prefix "bt-dht-query: "
+		udp dport != { 53, 443 } @ih,0,96 0x64313a6164323a696432303a counter drop comment "bt-dht-query"
+		udp dport != { 53, 443 } @ih,0,96 0x64313a7264323a696432303a limit rate 6/minute log prefix "bt-dht-reply: "
+		udp dport != { 53, 443 } @ih,0,96 0x64313a7264323a696432303a counter drop comment "bt-dht-reply"
+
+		# UDP tracker connect requests start with the protocol's magic number.
+		# Some trackers listen on 443, and QUIC won't carry the magic by chance.
+		udp dport != 53 @ih,0,64 0x0000041727101980 limit rate 6/minute log prefix "bt-udp-tracker: "
+		udp dport != 53 @ih,0,64 0x0000041727101980 counter drop comment "bt-udp-tracker"
+
+		# HTTP tracker announces: "GET /announce"
+		tcp dport != 443 @ih,0,104 0x474554202f616e6e6f756e6365 limit rate 6/minute log prefix "bt-http-tracker: "
+		tcp dport != 443 @ih,0,104 0x474554202f616e6e6f756e6365 counter drop comment "bt-http-tracker"
+
+		# Peer handshakes: "\x13BitTorrent prot" over TCP, and over uTP after
+		# its 20-byte header
+		tcp dport != 443 @ih,0,128 0x13426974546f7272656e742070726f74 limit rate 6/minute log prefix "bt-tcp-handshake: "
+		tcp dport != 443 @ih,0,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-tcp-handshake"
+		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 limit rate 6/minute log prefix "bt-utp-handshake: "
+		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-utp-handshake"
+	}
+}

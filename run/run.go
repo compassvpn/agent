@@ -35,6 +35,7 @@ import (
 	"github.com/compassvpn/agent/front"
 	"github.com/compassvpn/agent/logx"
 	"github.com/compassvpn/agent/metrics"
+	"github.com/compassvpn/agent/setup"
 	"github.com/compassvpn/agent/tester"
 )
 
@@ -207,7 +208,7 @@ func Main(e env.Env, version string) (err error) {
 		labels := tester.Labels{MachineID: machineID(), IP: ip.IP, Country: ip.Country}
 		wg.Go(func() { testLoop(ctx, self, links, labels, &vpn, tested) })
 	}
-	wg.Go(func() { pushLoop(ctx, metrics.FromEnv(e, ip.IP), &vpn, tested) })
+	wg.Go(func() { pushLoop(ctx, metrics.FromEnv(e, ip.IP), &vpn, tested, e.On("ANTI_ABUSE")) })
 
 	var redeploy <-chan time.Time
 	if at, ok := redeployAt(e["REDEPLOY_INTERVAL"], time.Now()); ok {
@@ -494,8 +495,9 @@ func outcome(results []tester.Result) (log func(string, ...any), msg string, kv 
 }
 
 // pushLoop pushes the metrics every 5 minutes, starting after the first test
-// run. It logs the first success, each new error and the recovery.
-func pushLoop(ctx context.Context, c metrics.Config, vpn *atomic.Value, tested chan struct{}) {
+// run, with the torrent filter's drop counters when torrent is true. It logs
+// the first success, each new error and the recovery.
+func pushLoop(ctx context.Context, c metrics.Config, vpn *atomic.Value, tested chan struct{}, torrent bool) {
 	if c.URL == "" {
 		logx.Warn("REMOTE_WRITE_URL is empty, not pushing metrics")
 		return
@@ -508,6 +510,9 @@ func pushLoop(ctx context.Context, c metrics.Config, vpn *atomic.Value, tested c
 	var seen last
 	for {
 		text, _ := vpn.Load().(string)
+		if torrent {
+			text += setup.TorrentDrops()
+		}
 		n, err := metrics.Push(ctx, c, text)
 		switch {
 		case ctx.Err() != nil:

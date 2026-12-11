@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xtls/xray-core/common/geodata"
 	"github.com/xtls/xray-core/common/uuid"
 
 	"github.com/compassvpn/agent/env"
@@ -42,6 +43,9 @@ const defaultInbounds = "vless-hu-direct,vless-hu-cdn,vless-tcp-tls-direct,vless
 // Tor's default exit policy (spam, usenet, SMB, old P2P) plus telnet, adb,
 // memcached and 2525. 465 and 587 stay open so mail clients still work.
 const abusePorts = "23,25,119,135-139,445,563,1214,2525,4661-4666,5555,6346-6429,6699,6881-6999,11211"
+
+// trackerSites are the public BitTorrent tracker domains in geosite.dat.
+const trackerSites = "geosite:category-public-tracker"
 
 const (
 	cfDNS       = "https+local://security.cloudflare-dns.com/dns-query"
@@ -148,10 +152,25 @@ func build(in Input, haveCert bool) (*Result, error) {
 		dict{"outboundTag": "block-ads", "domain": list{"ext:geosite_IR.dat:category-ads-all"}},
 		dict{"outboundTag": "block-malware", "domain": list{"ext:geosite_IR.dat:malware", "ext:geosite_IR.dat:phishing", "ext:geosite_IR.dat:cryptominers"}},
 	}
-	antiAbuse := e.On("ANTI_ABUSE")
-	if antiAbuse {
+	if e.On("ANTI_ABUSE") {
+		// xray's HTTP sniffer puts the request path in the :path attribute,
+		// which catches HTTP tracker announces and scrapes.
+		rules = append(rules, dict{"outboundTag": "block-torrent", "attrs": dict{":path": "info_hash="}})
+		// TLS hides that path, so HTTPS trackers go by name. xray won't start
+		// with a geosite code its file lacks.
+		var sites []string
+		if _, err := geodata.ParseDomainRules([]string{trackerSites}, geodata.Domain_Substr); err != nil {
+			logx.Warn("Skipped the geosite tracker domains, geosite.dat doesn't have them", "error", err)
+		} else {
+			sites = append(sites, trackerSites)
+		}
+		b, _ := os.ReadFile(env.Trackers)
+		listed := trackerHosts(string(b))
+		if sites = append(sites, listed...); len(sites) > 0 {
+			rules = append(rules, dict{"outboundTag": "block-torrent", "domain": sites})
+		}
 		rules = append(rules, dict{"outboundTag": "block-ports", "network": "tcp", "port": abusePorts})
-		logx.Info("Anti-abuse on, blocking outbound TCP ports", "ports", abusePorts)
+		logx.Info("Anti-abuse on, blocking torrent trackers and outbound TCP ports", "listed_trackers", len(listed), "ports", abusePorts)
 	}
 	rules = append(rules,
 		// Filtering resolvers (ControlD) answer 0.0.0.0 for blocked domains.
@@ -178,12 +197,6 @@ func build(in Input, haveCert bool) (*Result, error) {
 		} else {
 			logx.Warn("CUSTOM_DNS isn't a supported format, using the default DNS", "value", c)
 		}
-	}
-	// Keep whatever the operator picked. The node's own resolver and cf get
-	// swapped for ControlD, which filters more.
-	if antiAbuse && (dns == "" || dns == cfDNS) {
-		dns = controldDNS
-		logx.Info("Anti-abuse on, using the ControlD resolver")
 	}
 
 	// WARP: "warp" gives every inbound its own tunnel; "warp-selective" keeps
@@ -442,6 +455,25 @@ func parseResolvers(raw string) []string {
 		out = append(out, "udp://"+u.Host)
 	}
 	return out
+}
+
+// trackerHosts returns full: domain rules for the HTTPS and WebSocket
+// trackers in a list of announce URLs.
+func trackerHosts(text string) []string {
+	var hosts []string
+	for _, f := range strings.Fields(text) {
+		u, err := url.Parse(f)
+		if err != nil || u.Scheme != "https" && u.Scheme != "wss" {
+			continue
+		}
+		h := strings.ToLower(u.Hostname())
+		// domain rules never match an IP address
+		if _, err := netip.ParseAddr(h); err != nil && h != "" {
+			hosts = append(hosts, "full:"+h)
+		}
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
 }
 
 // templateVars returns the values that fill inbounds.json's templates. fm is

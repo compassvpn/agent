@@ -24,6 +24,13 @@ If the server has a firewall, open these:
 - TCP: 443, 2053, 2083, 2087, 8000, 8080, 8443, 8880
 - UDP: 53, 8443
 
+## Anti-abuse
+
+With `ANTI_ABUSE=true` the agent blocks:
+
+- torrent trackers, DHT, uTP and BitTorrent handshakes
+- outbound TCP to abuse ports, such as SMTP, telnet and SMB
+
 ## Commands
 
 ```

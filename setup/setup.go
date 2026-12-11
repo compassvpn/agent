@@ -2,8 +2,8 @@
 // full root before every start (ExecStartPre=+), so every step is idempotent,
 // quick on repeat and logs only what it changes. An unsupported OS, a taken
 // port or a missing geo file stop the start, since the unit would only
-// crash-loop on them. Everything else warns and moves on. It leaves the
-// firewall alone.
+// crash-loop on them. Everything else warns and moves on. Apart from the
+// torrent filter's own nftables table, it leaves the firewall alone.
 package setup
 
 import (
@@ -70,6 +70,10 @@ var geoFiles = [][2]string{
 	{"geosite_IR.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat"},
 }
 
+// trackerList has the day's public trackers. With ANTI_ABUSE on, config blocks
+// the HTTPS and WebSocket ones by name, since geosite.dat lags behind.
+const trackerList = "https://raw.githubusercontent.com/XIU2/TrackersListCollection/master/all.txt"
+
 func Run(e env.Env) error {
 	if err := CheckOS(); err != nil {
 		return err
@@ -100,7 +104,14 @@ func Run(e env.Env) error {
 		addSwap(swapFile, "/etc/fstab")
 	}
 	capJournal(journaldConf)
-	return fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour)
+	TorrentFilter(e.On("ANTI_ABUSE"))
+	if err := fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour); err != nil {
+		return err
+	}
+	if e.On("ANTI_ABUSE") {
+		fetchTrackers()
+	}
+	return nil
 }
 
 // CheckOS allows Debian 12+ and Ubuntu 22.04+.
@@ -302,6 +313,17 @@ func fetchGeo(dir string, files [][2]string, maxAge time.Duration) error {
 		logx.Info("Geo files updated", "files", strings.Join(got, ","))
 	}
 	return errors.Join(errs...)
+}
+
+// fetchTrackers refreshes the tracker list once a day. The list only adds
+// names to a rule, so a failed download keeps the old one, or goes without.
+func fetchTrackers() {
+	if fi, err := os.Stat(env.Trackers); err == nil && time.Since(fi.ModTime()) < 24*time.Hour {
+		return
+	}
+	if err := download(trackerList, env.Trackers); err != nil {
+		logx.Warn("Couldn't download the tracker list", "error", err)
+	}
 }
 
 // download saves url as path through a fixed temp name, so a run that gets
