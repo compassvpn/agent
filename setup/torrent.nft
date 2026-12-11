@@ -14,8 +14,9 @@ table inet compassvpn_torrent {
 		udp dport != { 53, 443 } @ih,0,96 0x64313a7264323a696432303a counter drop comment "bt-dht-reply"
 
 		# UDP tracker connect requests start with the protocol's magic number.
-		udp dport != { 53, 443 } @ih,0,64 0x0000041727101980 limit rate 6/minute log prefix "bt-udp-tracker: "
-		udp dport != { 53, 443 } @ih,0,64 0x0000041727101980 counter drop comment "bt-udp-tracker"
+		# Some trackers listen on 443, and QUIC won't carry the magic by chance.
+		udp dport != 53 @ih,0,64 0x0000041727101980 limit rate 6/minute log prefix "bt-udp-tracker: "
+		udp dport != 53 @ih,0,64 0x0000041727101980 counter drop comment "bt-udp-tracker"
 
 		# HTTP tracker announces: "GET /announce"
 		tcp dport != 443 @ih,0,104 0x474554202f616e6e6f756e6365 limit rate 6/minute log prefix "bt-http-tracker: "
