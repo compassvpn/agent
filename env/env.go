@@ -16,10 +16,11 @@ const (
 	DataDir  = Dir + "/data" // certificates, WARP accounts, geo files, config-links.txt
 	LogDir   = Dir + "/logs"
 	RunDir   = Dir + "/run"        // the generated configs
-	AssetDir = DataDir + "/assets" // xray's geo files, XRAY_LOCATION_ASSET
+	AssetDir = DataDir + "/assets" // xray's geo files and the tracker list, XRAY_LOCATION_ASSET
 	GeoIPDir = DataDir + "/geoip"  // xray-exporter's GeoLite2 files
 	CaddyDir = DataDir + "/caddy"  // Caddy's storage, since XDG_DATA_HOME=DataDir
 	WarpFile = DataDir + "/warp.json"
+	Trackers = AssetDir + "/trackers.txt"
 	Link     = "/usr/local/bin/compassvpn-agent" // the command, a symlink to Bin
 
 	XrayAccessLog  = LogDir + "/xray_access.log"

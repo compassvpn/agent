@@ -29,7 +29,9 @@ If the server has a firewall, open these:
 With `ANTI_ABUSE=true` the agent blocks:
 
 - HTTP tracker requests, which have `info_hash=` in the path
-- the public tracker domains in `geosite:category-public-tracker`
+- the public tracker domains in `geosite:category-public-tracker`, and the HTTPS and WebSocket
+  trackers in [XIU2's tracker list](https://github.com/XIU2/TrackersListCollection), which the
+  agent downloads at start when its copy is over a day old
 - outbound TCP to abuse ports, such as SMTP, telnet, SMB and old P2P apps
 - DHT, UDP tracker and uTP packets, HTTP tracker announces and BitTorrent handshakes, with an
   nftables filter in the kernel

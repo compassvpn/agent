@@ -156,14 +156,21 @@ func build(in Input, haveCert bool) (*Result, error) {
 		// xray's HTTP sniffer puts the request path in the :path attribute,
 		// which catches HTTP tracker announces and scrapes.
 		rules = append(rules, dict{"outboundTag": "block-torrent", "attrs": dict{":path": "info_hash="}})
-		// xray won't start with a geosite code its file lacks.
+		// TLS hides that path, so HTTPS trackers go by name. xray won't start
+		// with a geosite code its file lacks.
+		var sites []string
 		if _, err := geodata.ParseDomainRules([]string{trackerSites}, geodata.Domain_Substr); err != nil {
-			logx.Warn("Skipped the tracker domains, geosite.dat doesn't have them", "error", err)
+			logx.Warn("Skipped the geosite tracker domains, geosite.dat doesn't have them", "error", err)
 		} else {
-			rules = append(rules, dict{"outboundTag": "block-torrent", "domain": list{trackerSites}})
+			sites = append(sites, trackerSites)
+		}
+		b, _ := os.ReadFile(env.Trackers)
+		listed := trackerHosts(string(b))
+		if sites = append(sites, listed...); len(sites) > 0 {
+			rules = append(rules, dict{"outboundTag": "block-torrent", "domain": sites})
 		}
 		rules = append(rules, dict{"outboundTag": "block-ports", "network": "tcp", "port": abusePorts})
-		logx.Info("Anti-abuse on, blocking torrent trackers and outbound TCP ports", "ports", abusePorts)
+		logx.Info("Anti-abuse on, blocking torrent trackers and outbound TCP ports", "listed_trackers", len(listed), "ports", abusePorts)
 	}
 	rules = append(rules,
 		// Filtering resolvers (ControlD) answer 0.0.0.0 for blocked domains.
@@ -448,6 +455,25 @@ func parseResolvers(raw string) []string {
 		out = append(out, "udp://"+u.Host)
 	}
 	return out
+}
+
+// trackerHosts returns full: domain rules for the HTTPS and WebSocket
+// trackers in a list of announce URLs.
+func trackerHosts(text string) []string {
+	var hosts []string
+	for _, f := range strings.Fields(text) {
+		u, err := url.Parse(f)
+		if err != nil || u.Scheme != "https" && u.Scheme != "wss" {
+			continue
+		}
+		h := strings.ToLower(u.Hostname())
+		// domain rules never match an IP address
+		if _, err := netip.ParseAddr(h); err != nil && h != "" {
+			hosts = append(hosts, "full:"+h)
+		}
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
 }
 
 // templateVars returns the values that fill inbounds.json's templates. fm is
