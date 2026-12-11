@@ -2,8 +2,8 @@
 // full root before every start (ExecStartPre=+), so every step is idempotent,
 // quick on repeat and logs only what it changes. An unsupported OS, a taken
 // port or a missing geo file stop the start, since the unit would only
-// crash-loop on them. Everything else warns and moves on. It leaves the
-// firewall alone.
+// crash-loop on them. Everything else warns and moves on. Apart from the
+// torrent filter's own nftables table, it leaves the firewall alone.
 package setup
 
 import (
@@ -100,6 +100,7 @@ func Run(e env.Env) error {
 		addSwap(swapFile, "/etc/fstab")
 	}
 	capJournal(journaldConf)
+	TorrentFilter(e.On("ANTI_ABUSE"))
 	return fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour)
 }
 

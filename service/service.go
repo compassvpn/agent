@@ -116,8 +116,9 @@ func installSelf() error {
 	return nil
 }
 
-// Stop stops the agent and removes its unit. env.Dir and the command stay, so
-// start brings it back with the same settings, certificates and WARP accounts.
+// Stop stops the agent and removes its unit and the torrent filter. env.Dir
+// and the command stay, so start brings it back with the same settings,
+// certificates and WARP accounts.
 func Stop() error {
 	if os.Geteuid() != 0 {
 		return errors.New("stop needs root")
@@ -131,6 +132,7 @@ func Stop() error {
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
 	}
+	setup.TorrentFilter(false)
 	logx.Info("Agent stopped", "kept", env.Dir+" and the host changes from setup")
 	return nil
 }
