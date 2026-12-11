@@ -24,6 +24,26 @@ If the server has a firewall, open these:
 - TCP: 443, 2053, 2083, 2087, 8000, 8080, 8443, 8880
 - UDP: 53, 8443
 
+## Anti-abuse
+
+With `ANTI_ABUSE=true` the agent blocks:
+
+- HTTP tracker requests, which have `info_hash=` in the path
+- the public tracker domains in `geosite:category-public-tracker`
+- outbound TCP to abuse ports, such as SMTP, telnet, SMB and old P2P apps
+- DHT, UDP tracker and uTP packets, HTTP tracker announces and BitTorrent handshakes, with an
+  nftables filter in the kernel
+
+Plain BitTorrent handshakes are blocked even with `ANTI_ABUSE=false`.
+
+The kernel filter is the `inet compassvpn_torrent` table, and `compassvpn-agent stop` deletes it. It
+needs nft from the nftables package. Without nft the agent logs a warning and starts anyway. Its drop
+counts go out with the metrics as `torrent_dropped_packets_total`. The filter only sees traffic on the direct outbound: WARP
+traffic leaves encrypted through Cloudflare, so only the xray rules apply to it.
+
+Encrypted peer connections still get through when a client finds the peers through peer exchange
+(PEX), and no UDP ports are blocked.
+
 ## Commands
 
 ```
