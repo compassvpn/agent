@@ -30,6 +30,7 @@ With `ANTI_ABUSE=true` the agent blocks:
 
 - torrent trackers, DHT, uTP and BitTorrent handshakes
 - outbound TCP to abuse ports, such as SMTP, telnet and SMB
+- new outbound connections to any port outside a list of common ones (web, DNS, mail, SSH, the Cloudflare ports, WARP, and messaging and call ports), which stops encrypted peer connections. The list is in `setup/torrent.nft`.
 
 ## Commands
 
