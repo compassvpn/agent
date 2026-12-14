@@ -11,7 +11,8 @@ import (
 )
 
 // torrentRules is the torrent filter for ANTI_ABUSE: an nftables script that
-// replaces the inet compassvpn_torrent table and touches nothing else.
+// replaces the inet compassvpn_torrent table and touches nothing else. Besides
+// the torrent patterns, it limits new outbound connections to common ports.
 //
 //go:embed torrent.nft
 var torrentRules string

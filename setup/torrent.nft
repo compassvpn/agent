@@ -4,6 +4,20 @@ table inet compassvpn_torrent
 delete table inet compassvpn_torrent
 
 table inet compassvpn_torrent {
+	# Ports new outbound connections may use: web, DNS, mail, SSH, the
+	# Cloudflare ports, WARP, and messaging and calls (WhatsApp, Telegram,
+	# Instagram and other STUN/TURN apps, Google's STUN, Apple push).
+	set tcp_ports {
+		type inet_service; flags interval
+		elements = { 22, 53, 80, 443, 465, 587, 853, 993, 995, 2052, 2053, 2082, 2083,
+			2086, 2087, 2095, 2096, 3478, 4244, 5222, 5223, 5228, 5242, 8080, 8443, 8880 }
+	}
+	set udp_ports {
+		type inet_service; flags interval
+		elements = { 53, 123, 443, 596-599, 853, 2408, 3478-3497, 19302-19309, 45395,
+			50318, 59234 }
+	}
+
 	chain output {
 		type filter hook output priority -10; policy accept;
 
@@ -29,5 +43,13 @@ table inet compassvpn_torrent {
 		tcp dport != 443 @ih,0,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-tcp-handshake"
 		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 limit rate 6/minute log prefix "bt-utp-handshake: "
 		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-utp-handshake"
+
+		# Encrypted peer connections match none of the above, but they go to
+		# random high ports, so new connections only go to the ports above.
+		# Loopback is left alone, and so are replies to clients.
+		oif != "lo" ct state new tcp flags & (syn | ack) == syn tcp dport != @tcp_ports limit rate 6/minute log prefix "port-tcp: "
+		oif != "lo" ct state new tcp flags & (syn | ack) == syn tcp dport != @tcp_ports counter drop comment "port-tcp"
+		oif != "lo" ct state new udp dport != @udp_ports limit rate 6/minute log prefix "port-udp: "
+		oif != "lo" ct state new udp dport != @udp_ports counter drop comment "port-udp"
 	}
 }
