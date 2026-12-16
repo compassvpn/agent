@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/compassvpn/agent/config"
 	"github.com/compassvpn/agent/env"
 	"github.com/compassvpn/agent/logx"
 	"github.com/compassvpn/agent/setup"
@@ -70,7 +71,11 @@ func Start(version, example string) error {
 		logx.Info("Added an IDENTIFIER to the env file", "identifier", e["IDENTIFIER"])
 	}
 
-	if err := install(unitFile, strings.NewReader(mainUnit), 0o644); err != nil {
+	u := mainUnit
+	if config.Enabled(e, "vless-xicmp-direct") {
+		u = strings.ReplaceAll(u, "CAP_NET_ADMIN", "CAP_NET_ADMIN CAP_NET_RAW") // xicmp listens on raw ICMP sockets
+	}
+	if err := install(unitFile, strings.NewReader(u), 0o644); err != nil {
 		return err
 	}
 	if err := systemctl("daemon-reload"); err != nil {
@@ -172,10 +177,11 @@ func newIdentifier() string {
 }
 
 // mainUnit runs the host steps as full root in ExecStartPre, then the agent
-// sandboxed with two capabilities, writing only to its data, logs and run
-// folders. setup creates those, and the "-" lets setup itself start without
-// them. setup gets 15 minutes for the geo downloads. Caddy warns about
-// an empty $HOME unless all three XDG dirs are set.
+// sandboxed with two capabilities (three with vless-xicmp-direct), writing
+// only to its data, logs and run folders. setup creates those, and the "-"
+// lets setup itself start without them. setup gets 15 minutes for the geo
+// downloads. Caddy warns about an empty $HOME unless all three XDG dirs are
+// set.
 var mainUnit = fmt.Sprintf(`[Unit]
 Description=CompassVPN agent
 Wants=network-online.target
