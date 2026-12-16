@@ -165,6 +165,17 @@ func xdnsClientMask(name string, resolvers []string) odict {
 	}}}}}}
 }
 
+// xicmpClientMask is the client's finalmask for vless-xicmp-direct's fm=.
+// The salamander password is the lowercase IDENTIFIER, which the link
+// already carries as its user ID. dgram uses the unprivileged ping socket,
+// which is all a phone has.
+func xicmpClientMask(id string) odict {
+	return odict{{"udp", list{
+		odict{{"type", "salamander"}, {"settings", odict{{"password", id}}}},
+		odict{{"type", "xicmp"}, {"settings", odict{{"dgram", true}}}},
+	}}}
+}
+
 // xdnsClientMTU is the largest mKCP packet that fits in one XDNS query under
 // the tunnel name. It's the math in xray's xdns/domain.go with the default
 // lenLimit 255 and labelLimit 63: base32 labels fill the rest of the name,

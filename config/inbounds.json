@@ -548,5 +548,41 @@
           ]
         }
       }
+    },
+    {
+      "name": "vless-xicmp-direct",
+      "link": "vless://$config_id@$server_ip:45678?type=kcp&security=none&encryption=$vless_enc_encryption&mtu=1200&kcp_mtu=1200&uplinkCapacity=50&downlinkCapacity=100&cwndMultiplier=2&fm=$xicmp_fm#vless-xicmp-direct",
+      "cloudflare": false,
+      "inbound": {
+        "tag": "vless-xicmp-direct",
+        "listen": "0.0.0.0",
+        "port": 45678,
+        "protocol": "vless",
+        "settings": {
+          "users": [
+            {
+              "id": "$config_id"
+            }
+          ],
+          "decryption": "$vless_enc_decryption"
+        },
+        "streamSettings": {
+          "network": "kcp",
+          "kcpSettings": {
+            "mtu": 1200,
+            "uplinkCapacity": 50,
+            "downlinkCapacity": 100,
+            "cwndMultiplier": 2
+          }
+        },
+        "sniffing": {
+          "enabled": true,
+          "destOverride": [
+            "http",
+            "tls",
+            "quic"
+          ]
+        }
+      }
     }
 ]

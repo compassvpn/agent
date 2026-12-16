@@ -36,8 +36,8 @@ type (
 	list = []any
 )
 
-// defaultInbounds is XRAY_INBOUNDS when it's unset. vless-raw-http-direct and
-// vless-xdns-direct are opt-in.
+// defaultInbounds is XRAY_INBOUNDS when it's unset. vless-raw-http-direct,
+// vless-xdns-direct and vless-xicmp-direct are opt-in.
 const defaultInbounds = "vless-hu-direct,vless-hu-cdn,vless-tcp-tls-direct,vless-tcp-reality-direct,vless-xhttp-reality-direct,vless-hu-tls-direct,vless-hu-tls-cdn,vless-xhttp-quic-direct,vless-xhttp-quic-cdn,vless-xhttp-tls-direct,vless-xhttp-tls-cdn,vless-xhttp-direct,vless-xhttp-cdn"
 
 // Tor's default exit policy (spam, usenet, SMB, old P2P) plus telnet, adb,
@@ -82,6 +82,7 @@ var noReplicas = map[string]bool{
 	"vless-xhttp-reality-direct": true,
 	"vless-raw-http-direct":      true,
 	"vless-xdns-direct":          true,
+	"vless-xicmp-direct":         true, // it takes every echo request
 }
 
 // pathKey is where each network keeps its path.
@@ -341,6 +342,12 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
 		}
 	}
+	// The salamander password is IDENTIFIER, and xray checks its 4-byte
+	// minimum only when it listens.
+	if _, ok := counts["vless-xicmp-direct"]; ok && (!in.RawICMP || len(id) < 4) {
+		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6 and an IDENTIFIER of 4+ characters")
+		delete(counts, "vless-xicmp-direct")
+	}
 
 	var ibs []inbound
 	for _, d := range defs {
@@ -378,6 +385,11 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 				ss["finalmask"] = dict{"udp": list{dict{"type": "xdns", "settings": dict{"domains": list{dict{
 					"names": list{in.XDNSName}, "types": list{16}, "edns0": 1232,
 				}}}}}}
+			case "vless-xicmp-direct":
+				ss["finalmask"] = dict{"udp": list{
+					dict{"type": "salamander", "settings": dict{"password": id}},
+					dict{"type": "xicmp", "settings": dict{}},
+				}}
 			}
 
 			tag := fmt.Sprintf("%s-%d", x["tag"], i)
@@ -515,6 +527,7 @@ func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 		"xhttp_extra":                   quote(dumps(xhttpClient(sub, "https"))),
 		"xhttp_direct_extra":            quote(dumps(xhttpClient(direct+":8880", "http"))),
 		"raw_http_fm":                   quote(fm),
+		"xicmp_fm":                      quote(dumps(xicmpClientMask(id))),
 	}
 }
 

@@ -105,6 +105,17 @@ func Main(e env.Env, version string) (err error) {
 		}
 	}
 	logx.Info("DNS records ready", kv...)
+	// xray's xicmp listens on raw ICMP sockets for IPv4 and IPv6. They need
+	// CAP_NET_RAW, which the unit has only if start saw vless-xicmp-direct
+	// on, and a kernel with IPv6.
+	var rawICMP bool
+	if config.Enabled(e, "vless-xicmp-direct") {
+		if err := openRawICMP(); err != nil {
+			logx.Warn("Couldn't open raw ICMP sockets", "error", err)
+		} else {
+			rawICMP = true
+		}
+	}
 
 	// warpNeed is how many WARP accounts the last build wanted and couldn't
 	// get, so it fell back to the direct outbound. 0 when it didn't.
@@ -112,7 +123,7 @@ func Main(e env.Env, version string) (err error) {
 	build := func(crt, key string) (*config.Result, error) {
 		warpNeed = 0
 		return config.Build(config.Input{Env: e, ServerIP: ip.IP, Domain: zone, CertFile: crt, KeyFile: key,
-			XDNSName: xdns, HostIP: hostIP,
+			XDNSName: xdns, HostIP: hostIP, RawICMP: rawICMP,
 			Warps: func(n int) ([]config.Warp, error) {
 				ws, err := cloud.Warps(ctx, env.WarpFile, n)
 				if err != nil {
@@ -336,6 +347,18 @@ func localIP() (string, error) {
 	}
 	defer c.Close()
 	return c.LocalAddr().(*net.UDPAddr).IP.String(), nil
+}
+
+// openRawICMP opens and closes the raw ICMP sockets xray's xicmp listens on.
+func openRawICMP() error {
+	for _, a := range [][2]string{{"ip4:icmp", "0.0.0.0"}, {"ip6:ipv6-icmp", "::"}} {
+		c, err := net.ListenPacket(a[0], a[1])
+		if err != nil {
+			return err
+		}
+		c.Close()
+	}
+	return nil
 }
 
 // waitCert waits up to 10 minutes for Caddy to store the domain's cert.
