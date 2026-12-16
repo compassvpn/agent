@@ -342,8 +342,10 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
 		}
 	}
-	if _, ok := counts["vless-xicmp-direct"]; ok && !in.RawICMP {
-		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6")
+	// The salamander password is IDENTIFIER, and xray checks its 4-byte
+	// minimum only when it listens.
+	if _, ok := counts["vless-xicmp-direct"]; ok && (!in.RawICMP || len(id) < 4) {
+		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6 and an IDENTIFIER of 4+ characters")
 		delete(counts, "vless-xicmp-direct")
 	}
 
@@ -385,7 +387,7 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 				}}}}}}
 			case "vless-xicmp-direct":
 				ss["finalmask"] = dict{"udp": list{
-					dict{"type": "salamander", "settings": dict{"password": xicmpPassword(id)}},
+					dict{"type": "salamander", "settings": dict{"password": id}},
 					dict{"type": "xicmp", "settings": dict{}},
 				}}
 			}
