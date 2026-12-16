@@ -86,7 +86,7 @@ func Parse(link, tag string) (map[string]any, error) {
 		ss["xhttpSettings"] = x
 	case "kcp":
 		k := map[string]any{}
-		for _, p := range []string{"mtu", "tti"} {
+		for _, p := range []string{"mtu", "tti", "uplinkCapacity", "downlinkCapacity", "cwndMultiplier"} {
 			if n, err := strconv.Atoi(q.Get(p)); err == nil {
 				k[p] = n
 			}
