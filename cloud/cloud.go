@@ -1,5 +1,4 @@
-// Package cloud talks to the outside services: Cloudflare DNS, WARP
-// registration and the public IP lookup.
+// Package cloud talks to Cloudflare DNS, WARP and the public IP lookups.
 package cloud
 
 import (
@@ -32,16 +31,15 @@ const (
 	warpDelay = 2 * time.Second // between two registrations
 )
 
-// ipAPIs are the public IP lookups and the JSON keys of their answers.
+// The lookups and the JSON keys of their answers.
 var ipAPIs = []struct{ url, ip, country string }{
 	{"https://ipinfo.io/json", "ip", "country"},
 	{"https://reallyfreegeoip.org/json/", "ip", "country_name"},
 	{"https://api.ipify.org?format=json", "ip", "country"},
 }
 
-// client makes every call over IPv4 and never through a proxy. The agent's
-// records and links are IPv4, and an IP lookup over IPv6 would return the
-// wrong address on a dual-stack host.
+// IPv4 only and no proxy: records and links are IPv4, and a lookup over IPv6
+// gives the wrong address on a dual-stack host.
 var client = func() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
@@ -51,23 +49,20 @@ var client = func() *http.Client {
 	return &http.Client{Transport: t, Timeout: 30 * time.Second}
 }()
 
-// Record is one A record the agent owns. Name is the full name, as
-// config.Names returns it.
+// An A record the agent owns, under its full name.
 type Record struct {
 	Name    string
 	IP      string
 	Proxied bool
 }
 
-// ZoneName returns the zone's domain name.
 func ZoneName(ctx context.Context, token, zoneID string) (string, error) {
 	var zone struct{ Name string }
 	err := cf(ctx, token, "GET", "/zones/"+zoneID, nil, &zone)
 	return zone.Name, err
 }
 
-// EnsureRecords creates each record, or updates it when its IP or proxy flag
-// differs. It never touches other records.
+// EnsureRecords never touches other records.
 func EnsureRecords(ctx context.Context, token, zoneID string, recs []Record) error {
 	path := "/zones/" + zoneID + "/dns_records"
 	for _, r := range recs {
@@ -92,9 +87,8 @@ func EnsureRecords(ctx context.Context, token, zoneID string, recs []Record) err
 	return nil
 }
 
-// EnsureNS hands a one-letter name under zone to host with an NS record and
-// returns it: the one that already points to host, or else the first from c
-// on with no record at or under it. It never changes other records.
+// EnsureNS returns the one-letter name that points to host, or claims the
+// first free one from c on. It never changes other records.
 func EnsureNS(ctx context.Context, token, zoneID, zone, host string) (string, error) {
 	path := "/zones/" + zoneID + "/dns_records"
 	var recs []dnsRecord
@@ -124,7 +118,6 @@ func EnsureNS(ctx context.Context, token, zoneID, zone, host string) (string, er
 	return free, nil
 }
 
-// dnsRecord is the part of a Cloudflare DNS record the agent reads.
 type dnsRecord struct {
 	ID      string
 	Name    string
@@ -133,7 +126,6 @@ type dnsRecord struct {
 	Proxied bool
 }
 
-// cf calls the Cloudflare v4 API and decodes the answer's result into out.
 func cf(ctx context.Context, token, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -153,8 +145,7 @@ func cf(ctx context.Context, token, method, path string, in, out any) error {
 	return json.Unmarshal(resp.Result, out)
 }
 
-// Warps returns n WARP accounts. It reuses the ones saved in path and
-// registers and saves the rest.
+// Warps reuses the accounts saved in path and registers the rest.
 func Warps(ctx context.Context, path string, n int) ([]config.Warp, error) {
 	var warps []config.Warp
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &warps) != nil {
@@ -174,7 +165,7 @@ func Warps(ctx context.Context, path string, n int) ([]config.Warp, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Saved after each one, so a failure halfway keeps what's done.
+		// Saved after each, so a failure halfway keeps what's done.
 		warps = append(warps, w)
 		b, _ := json.MarshalIndent(warps, "", "  ")
 		if err := os.WriteFile(path+".tmp", b, 0600); err != nil {
@@ -190,7 +181,6 @@ func Warps(ctx context.Context, path string, n int) ([]config.Warp, error) {
 	return warps[:n], nil
 }
 
-// register signs up one WARP account.
 func register(ctx context.Context) (config.Warp, error) {
 	key, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -241,7 +231,7 @@ func register(ctx context.Context) (config.Warp, error) {
 	if len(c.Peers) > 0 && c.Peers[0].PublicKey != "" {
 		w.PeerKey = c.Peers[0].PublicKey
 	}
-	// The client id is WireGuard's reserved bytes, base64. xray takes exactly 3.
+	// The client id is the reserved bytes. xray takes exactly 3.
 	if b, err := base64.StdEncoding.DecodeString(c.ClientID); err == nil && len(b) == 3 {
 		w.Reserved = []int{int(b[0]), int(b[1]), int(b[2])}
 	}
@@ -253,8 +243,6 @@ type IPInfo struct {
 	Country string
 }
 
-// PublicIP looks up this server's public IPv4 address and its country. It asks
-// each provider in turn.
 func PublicIP(ctx context.Context) (IPInfo, error) {
 	var err error
 	for _, p := range ipAPIs {
@@ -273,7 +261,6 @@ func PublicIP(ctx context.Context) (IPInfo, error) {
 	return IPInfo{}, fmt.Errorf("no IP provider answered, last: %w", err)
 }
 
-// get fetches url with a 5 s timeout and decodes the JSON answer into out.
 func get(ctx context.Context, url string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -284,8 +271,7 @@ func get(ctx context.Context, url string, out any) error {
 	return call(req, out)
 }
 
-// call sends req and decodes the JSON answer into out. Any status but 200 is
-// an error that carries the start of the body.
+// Any status but 200 is an error with the start of the body.
 func call(req *http.Request, out any) error {
 	resp, err := client.Do(req)
 	if err != nil {

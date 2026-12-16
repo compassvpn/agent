@@ -1,5 +1,4 @@
-// Package service installs and manages the agent as a systemd unit and
-// implements the start, stop, configs and logs commands.
+// Package service runs the agent as a systemd unit: start, stop, configs, logs.
 package service
 
 import (
@@ -25,9 +24,8 @@ const (
 	unitFile = "/etc/systemd/system/" + unit
 )
 
-// Start installs this binary in env.Dir and links the compassvpn-agent command
-// to it. A first install writes the example env file and stops, so it can be
-// filled in. After that it writes the unit and starts the agent.
+// Start installs the binary and starts the unit. A first install only writes
+// the env file, to be filled in.
 func Start(version, example string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("start needs root")
@@ -73,7 +71,7 @@ func Start(version, example string) error {
 
 	u := mainUnit
 	if config.Enabled(e, "vless-xicmp-direct") {
-		u = strings.ReplaceAll(u, "CAP_NET_ADMIN", "CAP_NET_ADMIN CAP_NET_RAW") // xicmp listens on raw ICMP sockets
+		u = strings.ReplaceAll(u, "CAP_NET_ADMIN", "CAP_NET_ADMIN CAP_NET_RAW") // raw ICMP sockets
 	}
 	if err := install(unitFile, strings.NewReader(u), 0o644); err != nil {
 		return err
@@ -81,7 +79,7 @@ func Start(version, example string) error {
 	if err := systemctl("daemon-reload"); err != nil {
 		return err
 	}
-	// restart, not enable --now, so a running agent picks up the new env and binary.
+	// restart, so a running agent picks up the new env and binary.
 	if err := systemctl("enable", unit); err != nil {
 		return err
 	}
@@ -92,8 +90,6 @@ func Start(version, example string) error {
 	return nil
 }
 
-// installSelf copies this binary to env.Bin, unless it runs from there, and
-// points the compassvpn-agent command at it.
 func installSelf() error {
 	self, err := os.Executable()
 	if err == nil {
@@ -121,9 +117,7 @@ func installSelf() error {
 	return nil
 }
 
-// Stop stops the agent and removes its unit and the torrent filter. env.Dir
-// and the command stay, so start brings it back with the same settings,
-// certificates and WARP accounts.
+// Stop keeps env.Dir and the command, so start brings the node back as it was.
 func Stop() error {
 	if os.Geteuid() != 0 {
 		return errors.New("stop needs root")
@@ -142,7 +136,6 @@ func Stop() error {
 	return nil
 }
 
-// Logs shows the agent's journal.
 func Logs(args []string) error {
 	cmd := exec.Command("journalctl", append([]string{"-u", "compassvpn-agent", "--no-pager", "-n", "100"}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -151,9 +144,7 @@ func Logs(args []string) error {
 
 var emptyIdentifier = regexp.MustCompile(`(?m)^IDENTIFIER=[ \t]*\r?$`)
 
-// withIdentifier returns the env text with an IDENTIFIER, since the keys, the
-// UUID and the DNS names all derive from it. It fills in an empty one or adds
-// one, and reports whether it did.
+// withIdentifier fills in or adds an IDENTIFIER and reports whether it did.
 func withIdentifier(text string) (string, bool) {
 	if env.Parse(text)["IDENTIFIER"] != "" {
 		return text, false
@@ -165,7 +156,6 @@ func withIdentifier(text string) (string, bool) {
 	return strings.TrimRight(text, "\n") + "\n" + line + "\n", true
 }
 
-// newIdentifier returns 10 random letters and digits.
 func newIdentifier() string {
 	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	b := make([]byte, 10)
@@ -176,12 +166,9 @@ func newIdentifier() string {
 	return string(b)
 }
 
-// mainUnit runs the host steps as full root in ExecStartPre, then the agent
-// sandboxed with two capabilities (three with vless-xicmp-direct), writing
-// only to its data, logs and run folders. setup creates those, and the "-"
-// lets setup itself start without them. setup gets 15 minutes for the geo
-// downloads. Caddy warns about an empty $HOME unless all three XDG dirs are
-// set.
+// setup runs as full root, then the agent sandboxed. The "-" lets setup start
+// before it creates the dirs, and it gets 15 minutes for the geo downloads.
+// Caddy warns about $HOME without all three XDG dirs.
 var mainUnit = fmt.Sprintf(`[Unit]
 Description=CompassVPN agent
 Wants=network-online.target
@@ -210,8 +197,7 @@ Environment=XDG_DATA_HOME=%[2]s XDG_CONFIG_HOME=%[2]s/config XDG_CACHE_HOME=%[2]
 WantedBy=multi-user.target
 `, env.Bin, env.DataDir, env.LogDir, env.RunDir, env.AssetDir)
 
-// install writes r to path through a temp file and a rename, so a reader or a
-// running binary never sees half a file.
+// install renames a temp file into place, so nobody sees half a file.
 func install(path string, r io.Reader, perm os.FileMode) error {
 	tmp := path + ".new"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, perm)

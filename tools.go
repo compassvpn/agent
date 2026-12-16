@@ -25,7 +25,6 @@ import (
 	_ "github.com/xtls/xray-core/main/distro/all"
 )
 
-// The linked tools, run as `compassvpn-agent <tool> [args]`.
 var tools = map[string]func(){
 	"xray":          xrayMain,
 	"caddy":         caddycmd.Main,
@@ -33,8 +32,8 @@ var tools = map[string]func(){
 	"xray-exporter": exporter.Main,
 }
 
-// xrayMain is xray's own CLI (uuid, x25519, api ...). Its run command sits in
-// xray's package main, which Go can't import, so `run` is rebuilt here.
+// xray's CLI. Its run command is in xray's package main, which Go can't
+// import, so it's rebuilt here.
 func xrayMain() {
 	if len(os.Args) < 2 || os.Args[1] != "run" {
 		xraycmd.Execute()
@@ -62,10 +61,8 @@ func xrayMain() {
 	inst.Close()
 }
 
-// nodeExporterMain is node_exporter's main in short, since that one can't be
-// imported either. The --collector.* and --path.* flags come from its
-// collector package. ContinueOnError matches upstream: one bad mount must not
-// fail the whole scrape.
+// node_exporter's main in short, since it can't be imported either.
+// ContinueOnError matches upstream: one bad mount mustn't fail the scrape.
 func nodeExporterMain() {
 	listen := kingpin.Flag("web.listen-address", "").Default("127.0.0.1:9100").String()
 	noDefaults := kingpin.Flag("collector.disable-defaults", "").Bool()

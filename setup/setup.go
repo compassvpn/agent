@@ -1,9 +1,7 @@
-// Package setup prepares the host. The unit runs it as
-// full root before every start (ExecStartPre=+), so every step is idempotent,
-// quick on repeat and logs only what it changes. An unsupported OS, a taken
-// port or a missing geo file stop the start, since the unit would only
-// crash-loop on them. Everything else warns and moves on. Apart from the
-// torrent filter's own nftables table, it leaves the firewall alone.
+// Package setup prepares the host as root before every start, so each step is
+// idempotent and logs only changes. A bad OS, a taken port or a missing geo
+// file stop the start. Anything else only warns. The firewall is left alone
+// apart from the torrent filter's own table.
 package setup
 
 import (
@@ -27,8 +25,7 @@ import (
 	"github.com/compassvpn/agent/logx"
 )
 
-// The public ports the agent listens on, plus UDP 53 when vless-xdns-direct
-// is on.
+// The public ports. UDP 53 is added with vless-xdns-direct.
 var (
 	TCPPorts = []int{443, 2053, 2083, 2087, 8000, 8080, 8443, 8880}
 	UDPPorts = []int{8443}
@@ -41,7 +38,6 @@ const (
 	swapMB       = 1024
 )
 
-// sysctls are the kernel settings the node runs with.
 var sysctls = [][2]string{
 	{"fs.file-max", "67108864"},
 	{"net.core.default_qdisc", "fq"},
@@ -57,26 +53,24 @@ var sysctls = [][2]string{
 	{"net.ipv4.tcp_slow_start_after_idle", "0"},
 	{"net.ipv4.ip_local_port_range", "1024 65535"},
 	{"net.ipv4.tcp_tw_reuse", "1"},
-	// The wide port range above covers our listen ports, so keep outgoing
-	// connections off them.
+	// The wide range above covers our listen ports.
 	{"net.ipv4.ip_local_reserved_ports", "2053,2083,2087,8000,8080,8443,8880,25000,29100,29550,54321"},
 }
 
-// trackerList has the day's public trackers. With ANTI_ABUSE on, config blocks
-// the HTTPS and WebSocket ones by name, since geosite.dat lags behind.
+// The day's public trackers, since geosite.dat lags behind.
 const trackerList = "https://raw.githubusercontent.com/XIU2/TrackersListCollection/master/all.txt"
 
 func Run(e env.Env) error {
 	if err := CheckOS(); err != nil {
 		return err
 	}
-	// The unit's ReadWritePaths must exist before the agent starts.
+	// The unit's ReadWritePaths must exist.
 	for _, dir := range []string{env.DataDir, env.LogDir, env.RunDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	// run has no DAC override, so it can read the env file only if root owns it.
+	// run has no DAC override, so root must own the env file.
 	if err := os.Chown(env.File, 0, 0); err != nil {
 		return err
 	}
@@ -97,6 +91,14 @@ func Run(e env.Env) error {
 	}
 	capJournal(journaldConf)
 	TorrentFilter(e.On("ANTI_ABUSE"))
+	// Up to v0.0.3 geoip.dat and geosite.dat were Loyalsoldier's, which lack
+	// codes the rules use.
+	if os.Remove(filepath.Join(env.AssetDir, "geosite_IR.dat")) == nil {
+		for _, f := range []string{"geoip_IR.dat", "geoip.dat", "geosite.dat"} {
+			os.Remove(filepath.Join(env.AssetDir, f))
+		}
+		logx.Info("Removed the old geo files")
+	}
 	if err := fetchGeo(env.AssetDir, config.GeoFiles, 7*24*time.Hour); err != nil {
 		return err
 	}
@@ -106,7 +108,6 @@ func Run(e env.Env) error {
 	return nil
 }
 
-// CheckOS allows Debian 12+ and Ubuntu 22.04+.
 func CheckOS() error {
 	r, _ := env.Load("/etc/os-release")
 	major, _ := strconv.Atoi(strings.Split(r["VERSION_ID"], ".")[0])
@@ -116,7 +117,6 @@ func CheckOS() error {
 	return fmt.Errorf("unsupported OS %q, the agent needs Debian 12+ or Ubuntu 22.04+", r["PRETTY_NAME"])
 }
 
-// addHostname makes the hostname resolve with a 127.0.1.1 line.
 func addHostname(path string) {
 	name, err := os.Hostname()
 	if err != nil {
@@ -138,9 +138,8 @@ func addHostname(path string) {
 	}
 }
 
-// hostsLine returns the hosts file with a "127.0.1.1 <name>" line. It
-// replaces the last 127.0.1.1 line or appends one, but it keeps a line that
-// already lists the name, such as cloud-init's "127.0.1.1 fqdn name".
+// hostsLine replaces the last 127.0.1.1 line or appends one, but keeps one
+// that lists the name, like cloud-init's "127.0.1.1 fqdn name".
 func hostsLine(text, name string) string {
 	lines := strings.Split(text, "\n")
 	last := -1
@@ -159,7 +158,6 @@ func hostsLine(text, name string) string {
 	return withLine(text, "127.0.1.1 "+name)
 }
 
-// withLine returns text with line appended, unless it has that line already.
 func withLine(text, line string) string {
 	for _, l := range strings.Split(text, "\n") {
 		if strings.TrimSpace(l) == line {
@@ -172,8 +170,6 @@ func withLine(text, line string) string {
 	return text + line + "\n"
 }
 
-// setUTC sets the timezone to UTC. A link to UTC or Etc/UTC
-// counts as done.
 func setUTC() {
 	if t, _ := os.Readlink("/etc/localtime"); strings.HasSuffix(t, "zoneinfo/UTC") || strings.HasSuffix(t, "zoneinfo/Etc/UTC") {
 		return
@@ -185,8 +181,6 @@ func setUTC() {
 	logx.Info("Timezone set to UTC")
 }
 
-// applySysctls writes the sysctl file for boot and sets each key that differs
-// in procSys now.
 func applySysctls(procSys, conf string) {
 	if _, err := writeFile(conf, sysctlText()); err != nil {
 		logx.Warn("Couldn't write the sysctl file", "path", conf, "error", err)
@@ -194,7 +188,7 @@ func applySysctls(procSys, conf string) {
 	changed := 0
 	for _, kv := range sysctls {
 		p := filepath.Join(procSys, strings.ReplaceAll(kv[0], ".", "/"))
-		// The kernel prints tcp_rmem and friends with tabs.
+		// tcp_rmem and friends print with tabs
 		if b, err := os.ReadFile(p); err == nil && strings.Join(strings.Fields(string(b)), " ") == kv[1] {
 			continue
 		}
@@ -219,9 +213,8 @@ func sysctlText() string {
 	return b.String()
 }
 
-// addSwap adds a swap file when the box has none, so xray doesn't get
-// OOM-killed on small servers. LXC and friends can't swapon, so a failure only
-// warns.
+// Swap keeps xray from OOM kills on small servers. LXC can't swapon, so a
+// failure only warns.
 func addSwap(path, fstab string) {
 	if b, err := os.ReadFile("/proc/swaps"); err != nil || strings.Contains(strings.TrimSpace(string(b)), "\n") {
 		return
@@ -247,8 +240,7 @@ func addSwap(path, fstab string) {
 	logx.Info("Swap added", "path", path, "size_mb", swapMB)
 }
 
-// swapHeader is the first page mkswap writes: version 1, the last page, a
-// random UUID and the SWAPSPACE2 magic at the end.
+// mkswap's first page: version 1, last page, random UUID, SWAPSPACE2.
 func swapHeader(size int64, pageSize int) []byte {
 	h := make([]byte, pageSize)
 	binary.NativeEndian.PutUint32(h[1024:], 1)
@@ -258,8 +250,7 @@ func swapHeader(size int64, pageSize int) []byte {
 	return h
 }
 
-// capJournal caps the journal at 1 GB. Only a new cap restarts journald and
-// trims the journal.
+// Only a new cap restarts journald.
 func capJournal(path string) {
 	changed, err := writeFile(path, "[Journal]\nSystemMaxUse=1G\n")
 	if err == nil && changed {
@@ -276,9 +267,8 @@ func capJournal(path string) {
 	}
 }
 
-// fetchGeo downloads the geo files into dir when they're missing or older than
-// maxAge. A failed download keeps the old file. Only a file that's still
-// missing is an error, since xray can't start without it.
+// A failed download keeps the old file. Only a still missing one is an error,
+// since xray can't start without it.
 func fetchGeo(dir string, files [][2]string, maxAge time.Duration) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -307,8 +297,7 @@ func fetchGeo(dir string, files [][2]string, maxAge time.Duration) error {
 	return errors.Join(errs...)
 }
 
-// fetchTrackers refreshes the tracker list once a day. The list only adds
-// names to a rule, so a failed download keeps the old one, or goes without.
+// Daily. A failed download keeps the old list or goes without.
 func fetchTrackers() {
 	if fi, err := os.Stat(env.Trackers); err == nil && time.Since(fi.ModTime()) < 24*time.Hour {
 		return
@@ -318,8 +307,7 @@ func fetchTrackers() {
 	}
 }
 
-// download saves url as path through a fixed temp name, so a run that gets
-// killed leaves no half file under the real name and no stray temp files.
+// A fixed temp name, so a killed run leaves no half file or stray temps.
 func download(url, path string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -353,8 +341,7 @@ func download(url, path string) error {
 	return err
 }
 
-// writeFile writes text to path unless it's there already, and reports
-// whether it wrote.
+// writeFile reports whether it wrote.
 func writeFile(path, text string) (bool, error) {
 	if b, err := os.ReadFile(path); err == nil && string(b) == text {
 		return false, nil
@@ -365,7 +352,7 @@ func writeFile(path, text string) (bool, error) {
 	return true, os.WriteFile(path, []byte(text), 0o644)
 }
 
-// run runs cmd and puts its output in the error when it fails.
+// run puts cmd's output in the error.
 func run(cmd *exec.Cmd) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%s: %w: %s", strings.Join(cmd.Args, " "), err, strings.TrimSpace(string(out)))

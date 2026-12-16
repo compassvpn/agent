@@ -1,12 +1,10 @@
-# setup loads this with `nft -f -` when ANTI_ABUSE is on. Declaring the table
-# before deleting it lets a reload replace it whole.
+# Declaring the table before deleting it lets a reload replace it whole.
 table inet compassvpn_torrent
 delete table inet compassvpn_torrent
 
 table inet compassvpn_torrent {
-	# Ports new outbound connections may use: web, DNS, mail, SSH, the
-	# Cloudflare ports, WARP, and messaging and calls (WhatsApp, Telegram,
-	# Instagram and other STUN/TURN apps, Google's STUN, Apple push).
+	# Allowed for new outbound connections: web, DNS, mail, SSH, Cloudflare,
+	# WARP, and messaging and calls (STUN/TURN, Google's STUN, Apple push).
 	set tcp_ports {
 		type inet_service; flags interval
 		elements = { 22, 53, 80, 443, 465, 587, 853, 993, 995, 2052, 2053, 2082, 2083,
@@ -27,26 +25,22 @@ table inet compassvpn_torrent {
 		udp dport != { 53, 443 } @ih,0,96 0x64313a7264323a696432303a limit rate 6/minute log prefix "bt-dht-reply: "
 		udp dport != { 53, 443 } @ih,0,96 0x64313a7264323a696432303a counter drop comment "bt-dht-reply"
 
-		# UDP tracker connect requests start with the protocol's magic number.
-		# Some trackers listen on 443, and QUIC won't carry the magic by chance.
+		# UDP tracker connect magic. QUIC on 443 won't carry it by chance.
 		udp dport != 53 @ih,0,64 0x0000041727101980 limit rate 6/minute log prefix "bt-udp-tracker: "
 		udp dport != 53 @ih,0,64 0x0000041727101980 counter drop comment "bt-udp-tracker"
 
-		# HTTP tracker announces: "GET /announce" then "?" or ".", as in
-		# /announce?info_hash= and /announce.php?, so /announcements still loads
+		# "GET /announce" then "?" or ".", so /announcements still loads
 		tcp dport != 443 @ih,0,104 0x474554202f616e6e6f756e6365 @ih,104,8 { 0x3f, 0x2e } limit rate 6/minute log prefix "bt-http-tracker: "
 		tcp dport != 443 @ih,0,104 0x474554202f616e6e6f756e6365 @ih,104,8 { 0x3f, 0x2e } counter drop comment "bt-http-tracker"
 
-		# Peer handshakes: "\x13BitTorrent prot" over TCP, and over uTP after
-		# its 20-byte header
+		# Peer handshakes over TCP, and over uTP after its 20-byte header
 		tcp dport != 443 @ih,0,128 0x13426974546f7272656e742070726f74 limit rate 6/minute log prefix "bt-tcp-handshake: "
 		tcp dport != 443 @ih,0,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-tcp-handshake"
 		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 limit rate 6/minute log prefix "bt-utp-handshake: "
 		udp dport != { 53, 443 } @ih,160,128 0x13426974546f7272656e742070726f74 counter drop comment "bt-utp-handshake"
 
-		# Encrypted peer connections match none of the above, but they go to
-		# random high ports, so new connections only go to the ports above.
-		# Loopback is left alone, and so are replies to clients.
+		# Encrypted peer connections use random high ports. Loopback and replies
+		# to clients are left alone.
 		oif != "lo" ct state new tcp flags & (syn | ack) == syn tcp dport != @tcp_ports limit rate 6/minute log prefix "port-tcp: "
 		oif != "lo" ct state new tcp flags & (syn | ack) == syn tcp dport != @tcp_ports counter drop comment "port-tcp"
 		oif != "lo" ct state new udp dport != @udp_ports limit rate 6/minute log prefix "port-udp: "

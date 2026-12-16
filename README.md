@@ -21,9 +21,9 @@ The first run writes /root/compassvpn/env and stops. Fill it in, then run `compa
 
 If the server has a firewall, open these:
 
-- TCP: 443, 2053, 2083, 2087, 8080, 8443, 8880, and 8000 for vless-raw-http-direct
-- UDP: 8443, and 53 for vless-xdns-direct
-- ICMP: echo request (ping), for vless-xicmp-direct
+- TCP: 443, 2053, 2083, 2087, 8000, 8080, 8443, 8880
+- UDP: 53, 8443
+- ICMP: echo request (ping)
 
 ## Anti-abuse
 

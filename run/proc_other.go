@@ -4,5 +4,5 @@ package run
 
 import "syscall"
 
-// The agent runs on Linux only. This lets the package build elsewhere.
+// Lets the package build off Linux.
 func sysProcAttr() *syscall.SysProcAttr { return nil }

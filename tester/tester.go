@@ -1,5 +1,4 @@
-// Package tester checks every client link through a short-lived xray process
-// started from this same binary.
+// Package tester checks the client links through a short-lived xray.
 package tester
 
 import (
@@ -23,28 +22,26 @@ import (
 	"github.com/compassvpn/agent/logx"
 )
 
-// Result is one link's test: Delay in milliseconds, or -1 when it failed.
+// Delay is in ms, -1 on failure.
 type Result struct {
 	Link  string
 	Name  string
 	Delay int
 }
 
-// Labels are the vpn_config labels that don't come from the link itself.
+// The vpn_config labels that don't come from the link.
 type Labels struct {
 	MachineID string
 	IP        string
 	Country   string
 }
 
-// traceURL is the page each link test fetches.
 const traceURL = "https://cloudflare.com/cdn-cgi/trace"
 
-// lastStartErr keeps a test xray that keeps failing to start from logging
-// the same error every round.
+// So a test xray that keeps failing logs its error once.
 var lastStartErr string
 
-// Parse turns one of our links into an xray outbound (JSON form) tagged tag.
+// Parse turns one of our links into an xray outbound.
 func Parse(link, tag string) (map[string]any, error) {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -123,7 +120,6 @@ func Parse(link, tag string) (map[string]any, error) {
 	}, nil
 }
 
-// param returns the query value of k, or def when it's missing or empty.
 func param(q url.Values, k, def string) string {
 	if v := q.Get(k); v != "" {
 		return v
@@ -131,10 +127,8 @@ func param(q url.Values, k, def string) string {
 	return def
 }
 
-// Run tests every link through a temporary `self xray run -c` process: one GET
-// to https://cloudflare.com/cdn-cgi/trace per link, 10 s timeout, one retry,
-// six at a time. workDir holds the temporary config. In debug mode it logs
-// every link's result and prints the test xray's output.
+// Run fetches traceURL through each link, six at a time. workDir holds the
+// temporary config.
 func Run(ctx context.Context, self string, links []string, workDir string) []Result {
 	logx.Debug("Testing configs", "count", len(links))
 	results := make([]Result, len(links))
@@ -210,9 +204,8 @@ func Run(ctx context.Context, self string, links []string, workDir string) []Res
 	return results
 }
 
-// testConfig is the test xray's config: link i gets a socks inbound on
-// 127.0.0.1:ports[i] routed to its own outbound. A link that doesn't parse is
-// left out and gets its error in errs.
+// Link i gets a socks inbound on ports[i]. A link that doesn't parse gets its
+// error in errs.
 func testConfig(links []string, ports []int) (cfg map[string]any, errs []error) {
 	var in, out, rules []any
 	errs = make([]error, len(links))
@@ -239,8 +232,7 @@ func testConfig(links []string, ports []int) (cfg map[string]any, errs []error) 
 	}, errs
 }
 
-// freePorts finds n unused loopback ports. It holds them all open until it
-// returns, so they differ.
+// Held open until return, so they differ.
 func freePorts(n int) ([]int, error) {
 	ports := make([]int, n)
 	for i := range ports {
@@ -254,7 +246,6 @@ func freePorts(n int) ([]int, error) {
 	return ports, nil
 }
 
-// ready waits up to 10 s for the socks ports of the links in todo to accept.
 func ready(ports, todo []int, exited <-chan struct{}) error {
 	deadline := time.Now().Add(10 * time.Second)
 	for _, i := range todo {
@@ -277,8 +268,7 @@ func ready(ports, todo []int, exited <-chan struct{}) error {
 	return nil
 }
 
-// test fetches traceURL through a socks port, with one retry. It returns the
-// delay in ms, or -1.
+// One retry. Returns the delay in ms, or -1.
 func test(ctx context.Context, port int, name string) int {
 	proxy := &url.URL{Scheme: "socks5", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}
 	client := &http.Client{Timeout: 10 * time.Second,
@@ -295,8 +285,7 @@ func test(ctx context.Context, port int, name string) int {
 	return -1
 }
 
-// get times one GET from sending the request to the end of the body, on a
-// fresh connection. Only a 2xx counts.
+// Timed from the request to the end of the body. Only a 2xx counts.
 func get(ctx context.Context, client *http.Client) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", traceURL, nil)
 	if err != nil {
@@ -319,7 +308,7 @@ func get(ctx context.Context, client *http.Client) (int, error) {
 
 var labelEscape = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
-// Exposition renders the results as vpn_config gauges with the labels the dashboard reads.
+// vpn_config gauges with the labels the dashboard reads.
 func Exposition(results []Result, l Labels) string {
 	var lines []string
 	for _, r := range results {

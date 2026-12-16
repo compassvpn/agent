@@ -1,13 +1,8 @@
 //go:build linux
 
-// compassvpn-agent is the whole CompassVPN agent in one binary.
-//
-//	compassvpn-agent setup|start|stop|run|configs|logs|version
-//	compassvpn-agent xray|caddy|node-exporter|xray-exporter [args]
-//
-// The second form runs a linked tool, each one the upstream code at the
-// version go.mod pins. The agent starts every tool as a child process of this
-// same binary, so each one still runs and restarts on its own.
+// compassvpn-agent is the whole CompassVPN agent in one binary. It also runs
+// the linked tools (xray, caddy, node-exporter, xray-exporter) as its own
+// children, so each still restarts on its own.
 package main
 
 import (
@@ -28,7 +23,7 @@ import (
 
 var version = "dev" // set at build time, see build.sh
 
-// envExample is what start writes to /root/compassvpn/env on a first install.
+// What start writes to /root/compassvpn/env on a first install.
 //
 //go:embed env.example
 var envExample string
@@ -68,7 +63,6 @@ func main() {
 	}
 }
 
-// load reads the agent's env file and sets the log level from DEBUG.
 func load() env.Env {
 	e, err := env.Load(env.File)
 	if err != nil {

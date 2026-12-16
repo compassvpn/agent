@@ -1,6 +1,5 @@
-// Package metrics scrapes node-exporter and xray-exporter on loopback, adds
-// the vpn_config gauges, relabels the series and sends them all in one remote
-// write request.
+// Package metrics scrapes the exporters, adds the vpn_config gauges and sends
+// it all in one remote write.
 package metrics
 
 import (
@@ -27,21 +26,20 @@ import (
 )
 
 type Config struct {
-	URL      string // REMOTE_WRITE_URL, with "/push" appended
+	URL      string // "/push" gets appended
 	User     string
 	Password string
 	Donor    string
-	Instance string // the public IPv4 address
+	Instance string // the public IPv4
 }
 
-// FromEnv reads REMOTE_WRITE_URL, REMOTE_WRITE_USER, REMOTE_WRITE_PASSWORD and DONOR.
 func FromEnv(e env.Env, instance string) Config {
 	return Config{URL: e["REMOTE_WRITE_URL"], User: e["REMOTE_WRITE_USER"], Password: e["REMOTE_WRITE_PASSWORD"],
 		Donor: e.Get("DONOR", "compass"), Instance: instance}
 }
 
-// The relabel rules: the node_exporter series to keep, the interfaces to drop
-// and the xray-exporter series to drop.
+// Relabel rules: node_exporter series to keep, interfaces and xray-exporter
+// series to drop.
 var (
 	nodeNames = regexp.MustCompile(`^(?:node_network_receive_bytes_total|node_network_transmit_bytes_total|` +
 		`node_cpu_seconds_total|node_memory_MemTotal_bytes|node_memory_MemFree_bytes|node_memory_Cached_bytes|` +
@@ -62,7 +60,7 @@ func keepExporter(m model.Metric) bool {
 
 var client = &http.Client{Timeout: 30 * time.Second}
 
-// Push scrapes, relabels and sends one batch. It returns how many samples it sent.
+// Push returns how many samples it sent.
 func Push(ctx context.Context, c Config, vpnConfig string) (int, error) {
 	return push(ctx, c, vpnConfig,
 		fmt.Sprintf("http://127.0.0.1:%d/metrics", env.NodeExporterPort),
@@ -104,7 +102,6 @@ func push(ctx context.Context, c Config, vpnConfig, nodeURL, exporterURL string)
 	return len(ss), nil
 }
 
-// scrape fetches one target's metrics in the text format.
 func scrape(ctx context.Context, url string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -124,10 +121,8 @@ func scrape(ctx context.Context, url string) (string, error) {
 	return string(b), err
 }
 
-// collect is one scrape and relabel step: parse the target's text, add an up
-// series (0 when the scrape or the parse failed), keep what the job's rules
-// keep, then set job, instance and donor and drop empty labels. The rules see
-// up too, so node_exporter's keep rule drops it.
+// collect adds an up series (0 on failure), keeps what keep keeps and sets
+// job, instance and donor. node_exporter's keep rule drops its up.
 func collect(c Config, job string, keep func(model.Metric) bool, text string, err error, now model.Time) model.Vector {
 	var ss model.Vector
 	if err == nil {
@@ -153,8 +148,7 @@ func collect(c Config, job string, keep func(model.Metric) bool, text string, er
 	return out
 }
 
-// parse reads the text format into samples, one per series, with histograms
-// and summaries split into their _bucket, _sum and _count series.
+// One sample per series, histograms and summaries split up.
 func parse(text string, now model.Time) (model.Vector, error) {
 	p := expfmt.NewTextParser(model.UTF8Validation)
 	fams, err := p.TextToMetricFamilies(strings.NewReader(text))
@@ -164,8 +158,7 @@ func parse(text string, now model.Time) (model.Vector, error) {
 	return expfmt.ExtractSamples(&expfmt.DecodeOptions{Timestamp: now}, slices.Collect(maps.Values(fams))...)
 }
 
-// writeRequest encodes remote write 1.0's WriteRequest, one TimeSeries per
-// sample with its labels sorted by name.
+// Remote write 1.0, one TimeSeries per sample, labels sorted.
 func writeRequest(ss model.Vector) []byte {
 	field := func(b []byte, num protowire.Number, v []byte) []byte {
 		return protowire.AppendBytes(protowire.AppendTag(b, num, protowire.BytesType), v)
