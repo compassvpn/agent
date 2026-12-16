@@ -1,6 +1,4 @@
-// Package config builds the xray config and the client links for one host:
-// Caddy fronts the HTTP inbounds over abstract unix sockets, the certificate
-// comes from Caddy's storage, and WARP runs inside xray.
+// Package config builds the xray config, the client links and Caddy's routes.
 package config
 
 import (
@@ -10,20 +8,17 @@ import (
 	"github.com/compassvpn/agent/env"
 )
 
-// FallbackSocket is the abstract socket where the 2087 inbound sends anything
-// that isn't a client. Caddy serves the decoy site there.
+// Where the 2087 inbound sends non-clients. Caddy serves the decoy there.
 const FallbackSocket = "fallback-2087"
 
-// Route is one inbound that Caddy fronts. Caddy listens on Port and proxies
-// Path to xray's abstract unix socket @Socket.
+// Route is one inbound Caddy fronts: Port and Path to xray's @Socket.
 type Route struct {
 	Port   int    // 8080, 8880, 2053 or 8443
 	Kind   string // "hu" (httpupgrade), "xhttp" (HTTP/1.1) or "xhttp_grpc" (h2c)
-	Path   string // for example /abcdefghij/tls/cdn
-	Socket string // the inbound tag, xray listens on @Socket
+	Path   string // e.g. /abcdefghij/tls/cdn
+	Socket string // the inbound tag
 }
 
-// Warp is one WARP account.
 type Warp struct {
 	Addresses  []string `json:"addresses"`
 	PrivateKey string   `json:"private_key"`
@@ -35,22 +30,19 @@ type Input struct {
 	Env      env.Env
 	ServerIP string
 	Domain   string // the Cloudflare zone name, "" without Cloudflare
-	// The direct name's certificate and key in Caddy's storage. The TLS
-	// inbound is left out when they're missing or expired.
+	// The direct name's cert in Caddy's storage. Missing or expired drops the
+	// TLS inbounds.
 	CertFile string
 	KeyFile  string
-	// Warps returns n WARP accounts. It's called only in warp and
-	// warp-selective modes. On an error the config falls back to the direct
-	// outbound, and run retries the accounts later.
+	// Warps returns n WARP accounts. On an error the config falls back to the
+	// direct outbound and run retries later.
 	Warps func(n int) ([]Warp, error)
-	// The vless-xdns-direct tunnel name once its NS record is in place, and
-	// the host's own IPv4, where UDP 53 binds. With no name the inbound is
-	// left out.
+	// vless-xdns-direct's tunnel name (none drops the inbound) and the
+	// host's own IPv4, where UDP 53 binds.
 	XDNSName string
 	HostIP   string
-	// Whether xray can open raw ICMP sockets for both IPv4 and IPv6.
-	// vless-xicmp-direct needs them, and without them xray won't start, so
-	// the inbound is left out.
+	// Whether raw ICMP sockets open for IPv4 and IPv6. Without them
+	// vless-xicmp-direct would stop xray, so it's left out.
 	RawICMP bool
 }
 
@@ -62,24 +54,20 @@ type Result struct {
 	Routes          []Route
 }
 
-// Names returns this node's cdn and direct subdomains.
 func Names(e env.Env, serverIP, domain string) (sub, direct string) {
 	name := strings.ToLower(e["IDENTIFIER"]) + "-" + strings.ReplaceAll(serverIP, ".", "")
 	return name + "." + domain, name + "-direct." + domain
 }
 
-// Enabled reports whether XRAY_INBOUNDS turns on the inbound name.
 func Enabled(e env.Env, name string) bool {
 	_, ok := inboundCounts(e)[name]
 	return ok
 }
 
-// Build makes the xray config, the client links and Caddy's routes for this host.
 func Build(in Input) (*Result, error) {
 	return build(in, certUsable(in.CertFile, in.KeyFile))
 }
 
-// warpOutbound is one WARP account as xray's own WireGuard outbound.
 func warpOutbound(n int, w Warp) dict {
 	s := dict{
 		"secretKey": w.PrivateKey,
@@ -100,9 +88,7 @@ func warpOutbound(n int, w Warp) dict {
 		"tag":      fmt.Sprintf("warp%d", n),
 		"protocol": "wireguard",
 		"settings": s,
-		// IPv4 only: targetStrategy for the sites,
-		// sockopt for the WARP endpoint. xray's WireGuard settings have no
-		// domainStrategy anymore.
+		// IPv4 only: targetStrategy for sites, sockopt for the endpoint.
 		"targetStrategy": "ForceIPv4",
 		"streamSettings": dict{"sockopt": dict{"domainStrategy": "ForceIPv4"}},
 	}

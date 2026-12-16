@@ -1,6 +1,5 @@
-// Package logx is the agent's logger: logfmt lines on stdout, without the
-// time, since journald adds it. It never touches
-// slog's default logger, because the linked Caddy takes that one over.
+// Package logx logs logfmt lines to stdout without the time, which journald
+// adds. It leaves slog's default logger alone, since Caddy takes it over.
 package logx
 
 import (
@@ -27,7 +26,6 @@ var (
 	}))
 )
 
-// SetDebug turns debug lines on or off (the DEBUG setting).
 func SetDebug(on bool) {
 	if on {
 		level.Set(slog.LevelDebug)

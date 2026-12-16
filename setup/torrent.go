@@ -10,18 +10,15 @@ import (
 	"github.com/compassvpn/agent/logx"
 )
 
-// torrentRules is the torrent filter for ANTI_ABUSE: an nftables script that
-// replaces the inet compassvpn_torrent table and touches nothing else. Besides
-// the torrent patterns, it limits new outbound connections to common ports.
+// ANTI_ABUSE's nftables script. It replaces only its own table.
 //
 //go:embed torrent.nft
 var torrentRules string
 
-// TorrentFilter loads the torrent filter, or deletes its table when on is
-// false. A missing nft or a ruleset the host rejects only gets a warning.
+// A missing nft or a rejected ruleset only warns.
 func TorrentFilter(on bool) {
 	if !on {
-		// This fails when there's no table or no nft, which is fine.
+		// fails with no table or no nft, which is fine
 		if exec.Command("nft", "delete", "table", "inet", "compassvpn_torrent").Run() == nil {
 			logx.Info("Torrent filter removed")
 		}
@@ -38,9 +35,7 @@ func TorrentFilter(on bool) {
 
 var dropRE = regexp.MustCompile(`counter packets (\d+) bytes \d+ drop comment "([^"]+)"`)
 
-// TorrentDrops returns the torrent filter's drop counters as
-// torrent_dropped_packets_total series in the text format, or "" when the
-// table isn't there. The counters restart at 0 whenever setup loads the filter.
+// The drop counters, which restart whenever setup loads the filter.
 func TorrentDrops() string {
 	out, err := exec.Command("nft", "list", "table", "inet", "compassvpn_torrent").Output()
 	if err != nil {

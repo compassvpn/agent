@@ -36,29 +36,31 @@ type (
 	list = []any
 )
 
-// defaultInbounds is XRAY_INBOUNDS when it's unset. vless-raw-http-direct,
-// vless-xdns-direct and vless-xicmp-direct are opt-in.
+// XRAY_INBOUNDS when unset. The raw-http, xdns and xicmp inbounds are opt-in.
 const defaultInbounds = "vless-hu-direct,vless-hu-cdn,vless-tcp-tls-direct,vless-tcp-reality-direct,vless-xhttp-reality-direct,vless-hu-tls-direct,vless-hu-tls-cdn,vless-xhttp-quic-direct,vless-xhttp-quic-cdn,vless-xhttp-tls-direct,vless-xhttp-tls-cdn,vless-xhttp-direct,vless-xhttp-cdn"
 
-// Tor's default exit policy (spam, usenet, SMB, old P2P) plus telnet, adb,
-// memcached and 2525. 465 and 587 stay open so mail clients still work.
+// Tor's exit policy plus telnet, adb, memcached and 2525. 465 and 587 stay
+// open for mail clients.
 const abusePorts = "23,25,119,135-139,445,563,1214,2525,4661-4666,5555,6346-6429,6699,6881-6999,11211"
 
-// trackerSites are the public BitTorrent tracker domains in geosite.dat.
 const trackerSites = "geosite:category-public-tracker"
+
+// setup fetches missing or week-old geo files, and xray refreshes them daily.
+var GeoFiles = [][2]string{
+	{"geoip.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat"},
+	{"geosite.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat"},
+}
 
 const (
 	cfDNS       = "https+local://security.cloudflare-dns.com/dns-query"
 	controldDNS = "https+local://freedns.controld.com/no-ads-dating-drugs-gambling-malware-typo"
 )
 
-// xdnsResolvers is XDNS_RESOLVERS when it's unset: the resolvers that carry
-// vless-xdns-direct's queries, which go in its link. Only udp:// works there:
-// https:// also needs a tlsConfig, tcp:// is broken in xray 26.11.9, and one
-// bad entry stops the whole client.
+// XDNS_RESOLVERS when unset. Only udp:// works: https:// needs a tlsConfig,
+// tcp:// is broken in xray 26.11.9, and one bad entry stops the client.
 const xdnsResolvers = "udp://8.8.8.8:53,udp://1.1.1.1:53"
 
-// fronted maps each inbound Caddy fronts to its port and route kind.
+// The inbounds Caddy fronts, with their port and route kind.
 var fronted = map[string]struct {
 	port int
 	kind string
@@ -75,7 +77,7 @@ var fronted = map[string]struct {
 	"vless-xhttp-tls-cdn":     {8443, "xhttp_grpc"},
 }
 
-// The inbounds that bind a port of their own, so they can't have replicas.
+// These bind their own port, so they can't have replicas.
 var noReplicas = map[string]bool{
 	"vless-tcp-tls-direct":       true,
 	"vless-tcp-reality-direct":   true,
@@ -85,18 +87,16 @@ var noReplicas = map[string]bool{
 	"vless-xicmp-direct":         true, // it takes every echo request
 }
 
-// pathKey is where each network keeps its path.
 var pathKey = map[string]string{"ws": "wsSettings", "httpupgrade": "httpupgradeSettings", "xhttp": "xhttpSettings"}
 
-// inbound is one configured inbound: an inbounds.json entry, or a replica of one.
+// An inbounds.json entry or one of its replicas.
 type inbound struct {
 	link string
 	cdn  bool // "cloudflare" in inbounds.json
 	x    dict // the xray inbound
 }
 
-// build makes the xray config and the client links.
-// haveCert says whether the direct name's certificate is usable.
+// haveCert says whether the direct name's cert is usable.
 func build(in Input, haveCert bool) (*Result, error) {
 	e := in.Env
 	id := strings.ToLower(e["IDENTIFIER"])
@@ -111,7 +111,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A TLS inbound without its certificate would fail `xray -test`.
+	// TLS inbounds fail `xray -test` without the cert.
 	if !haveCert {
 		n := len(ibs)
 		ibs = slices.DeleteFunc(ibs, func(ib inbound) bool { return asDict(ib.x["streamSettings"])["security"] == "tls" })
@@ -142,23 +142,20 @@ func build(in Input, haveCert bool) (*Result, error) {
 		}
 	}
 
-	// One tag per category so the stats say what got dropped. Domain and port
-	// rules go before the ip ones: first match wins, so they skip the DNS
-	// lookup IPOnDemand needs.
+	// One tag per category so the stats show what got dropped. Domain and port
+	// rules go first so they skip IPOnDemand's DNS lookup.
 	rules := list{
 		dict{"inboundTag": list{"doko"}, "outboundTag": "api"},
 		dict{"outboundTag": "block-private", "domain": list{"geosite:private"}},
-		dict{"outboundTag": "block-iran", "domain": list{`regexp:.*\.ir$`, `regexp:.*\.xn--mgba3a4f16a$`, "ext:geosite_IR.dat:ir"}},
+		dict{"outboundTag": "block-iran", "domain": list{`regexp:.*\.ir$`, `regexp:.*\.xn--mgba3a4f16a$`, "geosite:ir"}},
 		dict{"outboundTag": "block-torrent", "protocol": list{"bittorrent"}},
-		dict{"outboundTag": "block-ads", "domain": list{"ext:geosite_IR.dat:category-ads-all"}},
-		dict{"outboundTag": "block-malware", "domain": list{"ext:geosite_IR.dat:malware", "ext:geosite_IR.dat:phishing", "ext:geosite_IR.dat:cryptominers"}},
+		dict{"outboundTag": "block-ads", "domain": list{"geosite:category-ads-all"}},
+		dict{"outboundTag": "block-malware", "domain": list{"geosite:malware", "geosite:phishing", "geosite:cryptominers"}},
 	}
 	if e.On("ANTI_ABUSE") {
-		// xray's HTTP sniffer puts the request path in the :path attribute,
-		// which catches HTTP tracker announces and scrapes.
+		// The HTTP sniffer puts the path in :path, which catches tracker announces.
 		rules = append(rules, dict{"outboundTag": "block-torrent", "attrs": dict{":path": "info_hash="}})
-		// TLS hides that path, so HTTPS trackers go by name. xray won't start
-		// with a geosite code its file lacks.
+		// HTTPS trackers go by name. xray won't start with a code geosite.dat lacks.
 		var sites []string
 		if _, err := geodata.ParseDomainRules([]string{trackerSites}, geodata.Domain_Substr); err != nil {
 			logx.Warn("Skipped the geosite tracker domains, geosite.dat doesn't have them", "error", err)
@@ -174,12 +171,11 @@ func build(in Input, haveCert bool) (*Result, error) {
 		logx.Info("Anti-abuse on, blocking torrent trackers and outbound TCP ports", "listed_trackers", len(listed), "ports", abusePorts)
 	}
 	rules = append(rules,
-		// Filtering resolvers (ControlD) answer 0.0.0.0 for blocked domains.
-		// Catch that before geoip:private so it doesn't log as block-private.
+		// ControlD answers 0.0.0.0 for blocked names. Catch it before geoip:private.
 		dict{"outboundTag": "block-dnsfilter", "ip": list{"0.0.0.0/32"}},
 		dict{"outboundTag": "block-private", "ip": list{"geoip:private"}},
-		dict{"outboundTag": "block-iran", "ip": list{"ext:geoip_IR.dat:ir"}},
-		dict{"outboundTag": "block-malware", "ip": list{"ext:geoip_IR.dat:phishing", "ext:geoip_IR.dat:malware"}},
+		dict{"outboundTag": "block-iran", "ip": list{"geoip:ir"}},
+		dict{"outboundTag": "block-malware", "ip": list{"geoip:phishing", "geoip:malware"}},
 	)
 
 	dns := ""
@@ -192,7 +188,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 	case strings.HasPrefix(c, "https+local://"), strings.HasPrefix(c, "quic+local://"):
 		dns = c
 	default:
-		// a plain UDP resolver, which must be an IPv4 address
+		// plain UDP, IPv4 only
 		if a, err := netip.ParseAddr(c); err == nil && a.Is4() {
 			dns = c
 		} else {
@@ -200,8 +196,8 @@ func build(in Input, haveCert bool) (*Result, error) {
 		}
 	}
 
-	// WARP: "warp" gives every inbound its own tunnel; "warp-selective" keeps
-	// one shared tunnel and sends only WARP_DOMAINS through it.
+	// warp: one tunnel per inbound. warp-selective: one shared tunnel for
+	// WARP_DOMAINS only.
 	tags := make([]string, len(ibs))
 	for i, ib := range ibs {
 		tags[i] = ib.x["tag"].(string)
@@ -242,8 +238,8 @@ func build(in Input, haveCert bool) (*Result, error) {
 		for i, w := range warps {
 			wg = append(wg, warpOutbound(i, w))
 		}
-		// The rules go after the block rules, so those still win. Unmatched
-		// traffic takes the first outbound, so direct leads in selective mode.
+		// After the block rules so those win. Unmatched traffic takes the first
+		// outbound, so direct leads in selective mode.
 		if selective {
 			if len(tags) > 0 {
 				rules = append(rules, dict{"inboundTag": tags, "domain": domains, "outboundTag": "warp0"})
@@ -256,7 +252,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 			outbounds = append(wg, direct)
 		}
 	}
-	// All of them always, even unused ones, so the stats series don't come and go.
+	// Always all of them, so stats series don't come and go.
 	for _, t := range []string{"block-dnsfilter", "block-private", "block-iran", "block-ads", "block-torrent", "block-malware", "block-ports"} {
 		outbounds = append(outbounds, dict{"tag": t, "protocol": "blackhole", "settings": dict{}})
 	}
@@ -265,12 +261,14 @@ func build(in Input, haveCert bool) (*Result, error) {
 	if e.On("DEBUG") {
 		loglevel = "debug"
 	}
+	var assets list
+	for _, f := range GeoFiles {
+		assets = append(assets, dict{"url": f[1], "file": f[0]})
+	}
 	r.Xray = dict{
 		"log": dict{"access": env.XrayAccessLog, "error": env.XrayErrorLog, "loglevel": loglevel, "dnsLog": e.On("DEBUG")},
-		// AsIs never matched ip rules against a domain, so anything aimed at
-		// the LAN or 169.254.169.254 walked through. IPIfNonMatch is no good
-		// either: the inboundTag warp rules always match, so its second pass
-		// never runs.
+		// AsIs let domains for the LAN or 169.254.169.254 past the ip rules, and
+		// IPIfNonMatch never gets a second pass since the warp rules always match.
 		"routing":   dict{"domainStrategy": "IPOnDemand", "rules": rules},
 		"inbounds":  inbounds,
 		"outbounds": outbounds,
@@ -280,14 +278,8 @@ func build(in Input, haveCert bool) (*Result, error) {
 		},
 		"api":   dict{"tag": "api", "services": list{"HandlerService", "LoggerService", "StatsService"}},
 		"stats": dict{},
-		// xray refreshes the geo lists in place, one file at a time, and rolls
-		// back when a reload fails.
-		"geodata": dict{"cron": "0 4 * * *", "outbound": "direct", "assets": list{
-			dict{"url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "file": "geoip.dat"},
-			dict{"url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat", "file": "geosite.dat"},
-			dict{"url": "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat", "file": "geoip_IR.dat"},
-			dict{"url": "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat", "file": "geosite_IR.dat"},
-		}},
+		// Refreshed in place and rolled back if a reload fails.
+		"geodata": dict{"cron": "0 4 * * *", "outbound": "direct", "assets": assets},
 	}
 	if dns != "" {
 		r.Xray["dns"] = dict{"servers": list{dns}, "queryStrategy": "UseIPv4"}
@@ -314,8 +306,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 
 var pathRE = regexp.MustCompile(`path=[^&#]+`)
 
-// inbounds expands inbounds.json into the configured inbounds, with the
-// values filled in, the socket options set and the replicas made.
+// inbounds fills in inbounds.json, sets socket options and makes replicas.
 func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 	var defs []struct {
 		Name       string `json:"name"`
@@ -335,15 +326,13 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			logx.Warn("Skipped vless-xdns-direct, it needs its NS record and a udp resolver")
 			delete(counts, "vless-xdns-direct")
 		} else {
-			// XDNS ignores the link's address and sends only to its resolvers,
-			// so the first one fills that slot.
+			// XDNS only sends to its resolvers, so the first fills the link's address.
 			vars["xdns_resolver"] = strings.TrimPrefix(resolvers[0], "udp://")
 			vars["xdns_client_mtu"] = strconv.Itoa(xdnsClientMTU(in.XDNSName))
 			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
 		}
 	}
-	// The salamander password is IDENTIFIER, and xray checks its 4-byte
-	// minimum only when it listens.
+	// salamander needs 4+ bytes, which xray checks only when it listens.
 	if _, ok := counts["vless-xicmp-direct"]; ok && (!in.RawICMP || len(id) < 4) {
 		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6 and an IDENTIFIER of 4+ characters")
 		delete(counts, "vless-xicmp-direct")
@@ -362,14 +351,12 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 		for i := 1; i <= count; i++ {
 			x := subst(d.Inbound, vars).(dict)
 			ss := x["streamSettings"].(dict)
-			// xray disables TCP keepalive by default; dead peers leak sessions
-			// (XTLS/Xray-core#6684). tcpUserTimeout covers peers that die
-			// mid-send, where keepalive never fires. Both kill at ~3.5 min.
+			// Without keepalive dead peers leak sessions (XTLS/Xray-core#6684).
+			// tcpUserTimeout catches peers that die mid-send. Both give up at ~3.5 min.
 			so := dict{"tcpKeepAliveIdle": 60, "tcpKeepAliveInterval": 15, "tcpUserTimeout": 195000}
 			if _, ok := fronted[d.Name]; ok {
-				// xhttp and httpupgrade ignore X-Forwarded-For unless it's
-				// trusted. Without it every client logs with Caddy's address
-				// and the exporter's GeoIP goes blind.
+				// Otherwise every client logs as Caddy and the exporter's GeoIP
+				// goes blind.
 				so["trustedXForwardedFor"] = list{"X-Forwarded-For"}
 			}
 			ss["sockopt"] = so
@@ -379,9 +366,8 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 				json.Unmarshal([]byte(fm), &mask)
 				ss["finalmask"] = mask
 			case "vless-xdns-direct":
-				// The server answers only TXT, which is also the client's
-				// default. edns0 1232 lets one answer carry several mKCP
-				// packets when the resolver allows it.
+				// TXT only, the client's default. edns0 1232 lets one answer
+				// carry several mKCP packets.
 				ss["finalmask"] = dict{"udp": list{dict{"type": "xdns", "settings": dict{"domains": list{dict{
 					"names": list{in.XDNSName}, "types": list{16}, "edns0": 1232,
 				}}}}}}
@@ -415,7 +401,7 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			if h := strings.Index(link, "#"); h >= 0 && h < len(link)-1 {
 				link += fmt.Sprintf("-%d", i)
 			}
-			// Left unfilled above so the download path gets this replica's suffix.
+			// Filled here so the download path gets the replica's suffix.
 			if strings.Contains(link, "$xhttp_cdn_extra") {
 				xs := asDict(ss["xhttpSettings"])
 				link = strings.ReplaceAll(link, "$xhttp_cdn_extra", cdnExtra(str(xs["host"])+":8880", str(xs["path"]), cmp.Or(direct, in.ServerIP)))
@@ -429,7 +415,7 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 	return ibs, nil
 }
 
-// inboundCounts reads XRAY_INBOUNDS, name[:replicas],..., into replicas by name.
+// XRAY_INBOUNDS (name[:replicas],...) as replicas by name.
 func inboundCounts(e env.Env) map[string]int {
 	counts := map[string]int{}
 	for _, s := range strings.Split(e.Get("XRAY_INBOUNDS", defaultInbounds), ",") {
@@ -443,9 +429,8 @@ func inboundCounts(e env.Env) map[string]int {
 	return counts
 }
 
-// parseResolvers reads XDNS_RESOLVERS as udp://host:port entries. A bare
-// host[:port] is udp, and the port is 53 unless it says otherwise. Anything
-// else is skipped.
+// XDNS_RESOLVERS as udp://host:port. A bare host[:port] is udp, port 53 by
+// default. Anything else is skipped.
 func parseResolvers(raw string) []string {
 	var out []string
 	for _, r := range strings.Split(raw, ",") {
@@ -469,8 +454,7 @@ func parseResolvers(raw string) []string {
 	return out
 }
 
-// trackerHosts returns full: domain rules for the HTTPS and WebSocket
-// trackers in a list of announce URLs.
+// full: rules for the https and wss trackers in a list of announce URLs.
 func trackerHosts(text string) []string {
 	var hosts []string
 	for _, f := range strings.Fields(text) {
@@ -488,20 +472,17 @@ func trackerHosts(text string) []string {
 	return slices.Compact(hosts)
 }
 
-// templateVars returns the values that fill inbounds.json's templates. fm is
-// the raw-http mask's JSON.
+// The values for inbounds.json's templates. fm is the raw-http mask's JSON.
 func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 	e := in.Env
-	// Keys derive from IDENTIFIER, so links survive redeploys without any
-	// saved key material.
+	// Keys derive from IDENTIFIER, so links survive redeploys without saved keys.
 	realityKey, realityPub := x25519(id + ":reality")
 	encKey, encPub := x25519(id + ":vless-enc")
-	// VLESS Encryption: random hides the handshake key and every record
-	// header, and xray's stock padding blends in with most nodes. The server
-	// keeps the private key, the links carry the public one and use 0rtt.
+	// VLESS Encryption's random mode hides the handshake key and record headers.
+	// Stock padding blends in with most nodes.
 	const padding = "100-111-1111.75-0-111.50-0-3333"
-	// The raw-http client pads as little as xray allows, like a video GET;
-	// the server sends one bigger burst, like the start of a download.
+	// raw-http: minimal client padding like a video GET, one big server burst
+	// like a download start.
 	const rawDecPadding, rawEncPadding = "100-1200-3000.0-0-0.80-1000-8000", "100-35-300"
 	uid, _ := uuid.ParseString(id) // xray uuid -i
 	return map[string]string{
@@ -516,7 +497,7 @@ func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 		"server_ip":          in.ServerIP,
 		"direct_subdomain":   direct,
 		"subdomain":          sub,
-		// REALITY borrows the decoy site, a real TLS 1.3 + X25519 site.
+		// REALITY borrows the decoy, a real TLS 1.3 + X25519 site.
 		"reality_private_key":           realityKey,
 		"reality_public_key":            realityPub,
 		"reality_sni":                   e.Get("FAKE_WEBSITE", "www.divar.ir"),
@@ -531,8 +512,7 @@ func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 	}
 }
 
-// x25519 is `xray x25519 -i` on sha256(seed). xray clamps the private key it
-// prints.
+// `xray x25519 -i` on sha256(seed), clamped as xray prints it.
 func x25519(seed string) (priv, pub string) {
 	k := sha256.Sum256([]byte(seed))
 	k[0] &= 248
@@ -544,8 +524,8 @@ func x25519(seed string) (priv, pub string) {
 
 var varRE = regexp.MustCompile(`(?i)\$(\$|[_a-z][_a-z0-9]*|\{[_a-z][_a-z0-9]*\})`)
 
-// subst replaces $name and ${name} with vars in every string in v, keeps
-// unknown names as they are and turns $$ into $. It returns a copy.
+// subst returns a copy of v with $name and ${name} filled from vars, $$ as $,
+// and unknown names kept.
 func subst(v any, vars map[string]string) any {
 	switch v := v.(type) {
 	case dict:
@@ -574,8 +554,7 @@ func subst(v any, vars map[string]string) any {
 	return v
 }
 
-// certUsable reports whether the certificate and key files exist and the
-// certificate hasn't expired.
+// certUsable: both files exist and the cert hasn't expired.
 func certUsable(cert, key string) bool {
 	b, err := os.ReadFile(cert)
 	if _, kerr := os.Stat(key); err != nil || kerr != nil {

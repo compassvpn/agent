@@ -17,7 +17,6 @@ import (
 	"github.com/compassvpn/agent/env"
 )
 
-// Configs prints the client links with their last test results.
 func Configs() error {
 	metrics := ""
 	c := http.Client{Timeout: 5 * time.Second}
@@ -26,14 +25,12 @@ func Configs() error {
 		resp.Body.Close()
 		metrics = string(b)
 	}
-	links, _ := os.ReadFile(env.DataDir + "/config-links.txt")
+	links, _ := os.ReadFile(env.LinksFile)
 	fmt.Print(listing(metrics, string(links)))
 	return nil
 }
 
-// listing prints each link under its name and result. Before the first test
-// run, the endpoint has no vpn_config samples yet, so it lists config-links.txt as
-// not tested.
+// Before the first test run it lists config-links.txt as not tested.
 func listing(metrics, links string) string {
 	var b strings.Builder
 	p := expfmt.NewTextParser(model.UTF8Validation)

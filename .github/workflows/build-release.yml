@@ -82,8 +82,7 @@ jobs:
     - name: Checksums
       run: cd dist && sha256sum * > SHA256SUMS
 
-    # A tag with a hyphen, such as v0.1.0-rc.1, is a pre-release, which
-    # install.sh skips.
+    # Hyphenated tags (v0.1.0-rc.1) are pre-releases, which install.sh skips.
     - uses: softprops/action-gh-release@v3
       with:
         files: dist/*

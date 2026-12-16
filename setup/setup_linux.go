@@ -7,7 +7,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// makeSwap writes a swap file the way mkswap does, without mkswap.
+// makeSwap is mkswap without mkswap.
 func makeSwap(path string, mb int) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {

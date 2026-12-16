@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// socket is one line of /proc/net/{tcp,tcp6,udp,udp6}.
+// One line of /proc/net/{tcp,tcp6,udp,udp6}.
 type socket struct {
 	ip     netip.Addr
 	port   int
@@ -23,7 +23,6 @@ type proc struct {
 	name string
 }
 
-// parseProcNet reads the sockets in a /proc/net/tcp-style table.
 func parseProcNet(text string) []socket {
 	var out []socket
 	for _, line := range strings.Split(text, "\n") {
@@ -41,7 +40,7 @@ func parseProcNet(text string) []socket {
 	return out
 }
 
-// procIP decodes a /proc/net address: hex in 32-bit little-endian words.
+// hex in 32-bit little-endian words
 func procIP(h string) netip.Addr {
 	b, _ := hex.DecodeString(h)
 	for i := 0; i+4 <= len(b); i += 4 {
@@ -51,7 +50,6 @@ func procIP(h string) netip.Addr {
 	return a.Unmap()
 }
 
-// readSockets reads the named tables in /proc/net, such as tcp and tcp6.
 func readSockets(names ...string) []socket {
 	var out []socket
 	for _, n := range names {
@@ -61,9 +59,8 @@ func readSockets(names ...string) []socket {
 	return out
 }
 
-// holders returns the inodes of the sockets that hold port: TCP listeners, or
-// any UDP socket bound to it. UDP 53 on loopback, like systemd-resolved's
-// stub, doesn't count, since xray binds 53 on the host's own IPv4 only.
+// TCP listeners or any bound UDP socket. Loopback UDP 53 (resolved's stub)
+// doesn't count, since xray binds 53 on the host's own IPv4.
 func holders(socks []socket, port int, tcp bool) []string {
 	var inodes []string
 	for _, s := range socks {
@@ -74,8 +71,7 @@ func holders(socks []socket, port int, tcp bool) []string {
 	return inodes
 }
 
-// socketOwners maps each socket inode to every process that holds it. A
-// socket-activated sshd shares its listener with pid 1, for example.
+// All holders per inode: a socket-activated sshd shares with pid 1.
 func socketOwners() map[string][]proc {
 	owners := map[string][]proc{}
 	dirs, _ := os.ReadDir("/proc")
@@ -105,8 +101,7 @@ func socketOwners() map[string][]proc {
 	return owners
 }
 
-// checkPorts fails when something already holds one of the ports, and names
-// the processes. That includes an older agent run from the same binary path.
+// checkPorts names the holders, an older agent included.
 func checkPorts(tcpPorts, udpPorts []int) error {
 	tcp, udp := readSockets("tcp", "tcp6"), readSockets("udp", "udp6")
 	var owners map[string][]proc

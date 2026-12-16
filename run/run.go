@@ -1,5 +1,5 @@
-// Package run is the agent's main process: it builds the configs, starts the
-// linked tools as child processes, and runs the link tests and metrics push.
+// Package run is the agent's main process: configs, child tools, link tests
+// and the metrics push.
 package run
 
 import (
@@ -42,10 +42,8 @@ import (
 const (
 	caddyFile = env.RunDir + "/caddy.json"
 	xrayFile  = env.RunDir + "/xray.json"
-	linksFile = env.DataDir + "/config-links.txt"
 )
 
-// restartDelay is how long a tool that exited waits before it starts again.
 const restartDelay = 5 * time.Second
 
 func Main(e env.Env, version string) (err error) {
@@ -53,11 +51,10 @@ func Main(e env.Env, version string) (err error) {
 	defer stop()
 	defer func() {
 		if sig.Err() != nil {
-			err = nil // stopped while starting up, which isn't a failure
+			err = nil // stopped while starting up, not a failure
 		}
 	}()
-	// Returning, on SIGTERM or an error, stops every child and loop and waits
-	// for them.
+	// Returning stops every child and loop and waits for them.
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(sig)
@@ -88,9 +85,8 @@ func Main(e env.Env, version string) (err error) {
 		return err
 	}
 	kv := []any{"cdn", sub, "direct", direct}
-	// vless-xdns-direct needs an NS record that hands a one-letter name, c or
-	// the next free letter, to the direct name, and UDP 53 on the host's own
-	// IPv4. Without them config leaves it out.
+	// vless-xdns-direct needs a one-letter NS record to the direct name and
+	// UDP 53 on the host's own IPv4.
 	var xdns, hostIP string
 	if config.Enabled(e, "vless-xdns-direct") {
 		h, err := localIP()
@@ -105,9 +101,8 @@ func Main(e env.Env, version string) (err error) {
 		}
 	}
 	logx.Info("DNS records ready", kv...)
-	// xray's xicmp listens on raw ICMP sockets for IPv4 and IPv6. They need
-	// CAP_NET_RAW, which the unit has only if start saw vless-xicmp-direct
-	// on, and a kernel with IPv6.
+	// xicmp needs raw ICMP sockets: CAP_NET_RAW, which the unit has only if
+	// start saw vless-xicmp-direct on, and IPv6 in the kernel.
 	var rawICMP bool
 	if config.Enabled(e, "vless-xicmp-direct") {
 		if err := openRawICMP(); err != nil {
@@ -117,8 +112,7 @@ func Main(e env.Env, version string) (err error) {
 		}
 	}
 
-	// warpNeed is how many WARP accounts the last build wanted and couldn't
-	// get, so it fell back to the direct outbound. 0 when it didn't.
+	// WARP accounts the last build couldn't get, so it fell back to direct.
 	var warpNeed int
 	build := func(crt, key string) (*config.Result, error) {
 		warpNeed = 0
@@ -149,9 +143,8 @@ func Main(e env.Env, version string) (err error) {
 	}
 	start("caddy", "caddy", "run", "--config", caddyFile)
 
-	// On a fresh box the build above left the TLS inbound out and only fed
-	// Caddy its routes. xray reads the cert while it parses its config, so it
-	// waits for Caddy's first one and gets a build with that inbound back in.
+	// On a fresh box xray waits for Caddy's first cert, since it reads the cert
+	// while parsing its config.
 	if !haveCert {
 		if crt, key, err = waitCert(ctx, direct); err != nil {
 			return err
@@ -174,7 +167,6 @@ func Main(e env.Env, version string) (err error) {
 		"--xray-endpoint", fmt.Sprint("127.0.0.1:", env.XrayAPIPort), "--user-traffic-metrics",
 		"--log-path", env.XrayAccessLog, "--geoip-dir", env.GeoIPDir, "--log-level", level}
 	if key := e["DBIP_KEY"]; key != "" {
-		// db-ip's full database instead of GeoLite2, updated daily.
 		exporter = append(exporter, "--dbip-key", key)
 	}
 	start("xray-exporter", exporter...)
@@ -182,8 +174,7 @@ func Main(e env.Env, version string) (err error) {
 		"--collector.meminfo", "--collector.filesystem", "--collector.netdev", "--collector.time", "--collector.stat",
 		"--collector.pressure", "--web.listen-address", fmt.Sprint("127.0.0.1:", env.NodeExporterPort), "--log.level", "warn")
 
-	// The latest vpn_config text, pushed with the metrics and served on
-	// loopback for `compassvpn-agent configs`. It's a 503 until the first test.
+	// The latest vpn_config text, for the push and `compassvpn-agent configs`.
 	var vpn atomic.Value
 	ln, err := net.Listen("tcp", fmt.Sprint("127.0.0.1:", env.MetricsPort))
 	if err != nil {
@@ -201,7 +192,7 @@ func Main(e env.Env, version string) (err error) {
 		io.WriteString(w, text)
 	})
 	go http.Serve(ln, mux)
-	if err := os.WriteFile(linksFile, []byte(strings.Join(res.Links, "\n")+"\n"), 0644); err != nil {
+	if err := os.WriteFile(env.LinksFile, []byte(strings.Join(res.Links, "\n")+"\n"), 0644); err != nil {
 		return err
 	}
 
@@ -227,11 +218,9 @@ func Main(e env.Env, version string) (err error) {
 		logx.Info("Restart scheduled", "at", at.Format(time.RFC3339))
 	}
 
-	// The only goroutine that restarts xray from here on. Hourly: rotate
-	// xray's logs (Caddy rolls its own). A renewal needs nothing, since xray re-reads the cert files
-	// every hour on its own. Every 5 minutes while WARP accounts are missing
-	// (signups are rate limited): register the rest, then move xray onto WARP.
-	// When REDEPLOY_INTERVAL is due: stop the agent, and systemd starts it again.
+	// The only goroutine that restarts xray from here on. Renewals need nothing,
+	// since xray re-reads the cert hourly. Missing WARP accounts retry every 5
+	// minutes (signups are rate limited).
 	wg.Go(func() {
 		reload := func(c, k string) error {
 			res, err := build(c, k)
@@ -293,10 +282,8 @@ func Main(e env.Env, version string) (err error) {
 
 var intervalRe = regexp.MustCompile(`^([0-9]+)([dm])$`)
 
-// redeployAt returns when REDEPLOY_INTERVAL restarts an agent that started at
-// start: 04:00 UTC on the date N days (Nd) or N months (Nm) after its start
-// date, so an agent restarted at 04:00 keeps the same schedule. It returns
-// false for an empty or invalid interval, 0d and 0m included.
+// redeployAt is 04:00 UTC N days (Nd) or months (Nm) after start, so a
+// restart at 04:00 keeps the schedule. 0d, 0m and junk give false.
 func redeployAt(interval string, start time.Time) (time.Time, bool) {
 	m := intervalRe.FindStringSubmatch(interval)
 	if m == nil {
@@ -313,9 +300,8 @@ func redeployAt(interval string, start time.Time) (time.Time, bool) {
 	return time.Date(t.Year(), t.Month(), t.Day(), 4, 0, 0, 0, time.UTC), true
 }
 
-// publicIP looks up the public IP and country, up to 5 tries 10 s apart.
-// SERVER_IP, when set, wins over the address found, and then a failed lookup
-// only costs the country.
+// Up to 5 tries 10 s apart. With SERVER_IP set, a failed lookup only costs
+// the country.
 func publicIP(ctx context.Context, serverIP string) (cloud.IPInfo, error) {
 	var info cloud.IPInfo
 	var err error
@@ -338,8 +324,7 @@ func publicIP(ctx context.Context, serverIP string) (cloud.IPInfo, error) {
 	return info, nil
 }
 
-// localIP returns the IPv4 address the host sends from: the public one, or
-// the private one behind NAT.
+// The IPv4 the host sends from, private behind NAT.
 func localIP() (string, error) {
 	c, err := net.Dial("udp4", "1.1.1.1:53") // sets the route, sends nothing
 	if err != nil {
@@ -349,7 +334,6 @@ func localIP() (string, error) {
 	return c.LocalAddr().(*net.UDPAddr).IP.String(), nil
 }
 
-// openRawICMP opens and closes the raw ICMP sockets xray's xicmp listens on.
 func openRawICMP() error {
 	for _, a := range [][2]string{{"ip4:icmp", "0.0.0.0"}, {"ip6:ipv6-icmp", "::"}} {
 		c, err := net.ListenPacket(a[0], a[1])
@@ -361,7 +345,6 @@ func openRawICMP() error {
 	return nil
 }
 
-// waitCert waits up to 10 minutes for Caddy to store the domain's cert.
 func waitCert(ctx context.Context, domain string) (string, string, error) {
 	logx.Info("Waiting for the TLS cert", "domain", domain)
 	for range 300 {
@@ -375,12 +358,10 @@ func waitCert(ctx context.Context, domain string) (string, string, error) {
 	return "", "", fmt.Errorf("no TLS cert for %s after 10 minutes, see %s", domain, env.CaddyErrorLog)
 }
 
-// certFiles returns where Caddy stores the domain's cert and key, and whether
-// an unexpired cert is there. An expired cert doesn't count, since config
-// leaves the TLS inbound out for it and Caddy renews it in place.
+// ok means an unexpired cert is there. Caddy renews an expired one in place.
 func certFiles(storage, domain string) (crt, key string, ok bool) {
 	crt, key = front.CertFiles(storage, domain)
-	// Caddy writes the key first, so the cert means both are there.
+	// Caddy writes the key first.
 	b, _ := os.ReadFile(crt)
 	if p, _ := pem.Decode(b); p != nil {
 		if cert, err := x509.ParseCertificate(p.Bytes); err == nil && time.Now().Before(cert.NotAfter) {
@@ -390,8 +371,7 @@ func certFiles(storage, domain string) (crt, key string, ok bool) {
 	return crt, key, false
 }
 
-// writeXray writes the xray config and checks it with `xray run -test`. Only a
-// config that passes replaces the one in place.
+// Only a config that passes `xray run -test` replaces the current one.
 func writeXray(ctx context.Context, self string, cfg map[string]any) error {
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -413,17 +393,14 @@ func writeXray(ctx context.Context, self string, cfg map[string]any) error {
 	return os.Rename(tmp, xrayFile)
 }
 
-// supervise runs cmd as the child process name, and starts it again
-// restartDelay after it exits, until ctx ends or stop is called. stop waits
-// for the child to exit. Each line of the child's output goes to out with
-// tool=<name> in front.
+// supervise restarts cmd restartDelay after it exits, until ctx ends or stop
+// is called. Output lines get tool=<name> in front.
 func supervise(ctx context.Context, wg *sync.WaitGroup, out io.Writer, name string, cmd ...string) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	wg.Go(func() {
 		defer close(done)
-		// Pdeathsig fires when the thread that started the child exits, so
-		// this goroutine keeps its own thread.
+		// Pdeathsig fires when the starting thread exits.
 		runtime.LockOSThread()
 		for {
 			w := &lines{prefix: "tool=" + name + " ", w: out}
@@ -434,8 +411,7 @@ func supervise(ctx context.Context, wg *sync.WaitGroup, out io.Writer, name stri
 			c.WaitDelay = 10 * time.Second
 			err := c.Run()
 			w.flush()
-			// Waiting first keeps a stop, which systemd sends to the children
-			// too, from looking like a crash.
+			// Waiting first keeps a systemd stop from looking like a crash.
 			if !sleep(ctx, restartDelay) {
 				return
 			}
@@ -445,8 +421,7 @@ func supervise(ctx context.Context, wg *sync.WaitGroup, out io.Writer, name stri
 	return func() { cancel(); <-done }
 }
 
-// lines writes a child's output to w one line at a time, each with prefix in
-// front, so the journal can tell the tools apart.
+// lines prefixes each line so the journal can tell the tools apart.
 type lines struct {
 	prefix string
 	w      io.Writer
@@ -465,15 +440,13 @@ func (l *lines) Write(p []byte) (int, error) {
 	}
 }
 
-// flush ends a last line that has no newline.
 func (l *lines) flush() {
 	if len(l.buf) > 0 {
 		l.Write([]byte("\n"))
 	}
 }
 
-// testLoop tests the links 15 s after xray starts, then every 5 minutes, or
-// every 15 s while every link fails. It closes tested after the first run.
+// Every 5 minutes, or every 15 s while every link fails.
 func testLoop(ctx context.Context, self string, links []string, l tester.Labels, vpn *atomic.Value, tested chan struct{}) {
 	firstDone := sync.OnceFunc(func() { close(tested) })
 	var seen last
@@ -497,7 +470,6 @@ func testLoop(ctx context.Context, self string, links []string, l tester.Labels,
 	}
 }
 
-// outcome sums up a test run for the log.
 func outcome(results []tester.Result) (log func(string, ...any), msg string, kv []any) {
 	var failed []string
 	for _, r := range results {
@@ -517,9 +489,7 @@ func outcome(results []tester.Result) (log func(string, ...any), msg string, kv 
 	return logx.Info, "All configs passing", []any{"passed", passed}
 }
 
-// pushLoop pushes the metrics every 5 minutes, starting after the first test
-// run, with the torrent filter's drop counters when torrent is true. It logs
-// the first success, each new error and the recovery.
+// Every 5 minutes from the first test run. Logs only changes.
 func pushLoop(ctx context.Context, c metrics.Config, vpn *atomic.Value, tested chan struct{}, torrent bool) {
 	if c.URL == "" {
 		logx.Warn("REMOTE_WRITE_URL is empty, not pushing metrics")
@@ -551,8 +521,7 @@ func pushLoop(ctx context.Context, c metrics.Config, vpn *atomic.Value, tested c
 	}
 }
 
-// last remembers the outcome a loop logged last, so a loop that repeats
-// every few minutes speaks up only when its outcome changes.
+// last lets a repeating loop log only when its outcome changes.
 type last string
 
 func (l *last) changed(key string) bool {
@@ -563,9 +532,8 @@ func (l *last) changed(key string) bool {
 	return true
 }
 
-// rotate gzips path into path-YYYYMMDD-<unix>.gz and empties it once it's
-// over limit bytes, like the logrotate copytruncate rule it replaces, and
-// keeps the newest keep copies.
+// rotate is logrotate's copytruncate: gzip once over limit, keep the newest
+// keep copies.
 func rotate(path string, limit int64, keep int, now time.Time) error {
 	if fi, err := os.Stat(path); err != nil || fi.Size() <= limit {
 		return nil
@@ -597,7 +565,7 @@ func rotate(path string, limit int64, keep int, now time.Time) error {
 	return nil
 }
 
-// sleep waits d, or less when ctx ends. It reports whether ctx is still on.
+// sleep reports whether ctx is still on.
 func sleep(ctx context.Context, d time.Duration) bool {
 	select {
 	case <-ctx.Done():
