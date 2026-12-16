@@ -10,18 +10,19 @@ import (
 // Everything the agent keeps lives in Dir. The unit lets the agent write only
 // DataDir, LogDir and RunDir.
 const (
-	Dir      = "/root/compassvpn"
-	Bin      = Dir + "/compassvpn-agent"
-	File     = Dir + "/env"
-	DataDir  = Dir + "/data" // certificates, WARP accounts, geo files, config-links.txt
-	LogDir   = Dir + "/logs"
-	RunDir   = Dir + "/run"        // the generated configs
-	AssetDir = DataDir + "/assets" // xray's geo files and the tracker list, XRAY_LOCATION_ASSET
-	GeoIPDir = DataDir + "/geoip"  // xray-exporter's GeoLite2 files
-	CaddyDir = DataDir + "/caddy"  // Caddy's storage, since XDG_DATA_HOME=DataDir
-	WarpFile = DataDir + "/warp.json"
-	Trackers = AssetDir + "/trackers.txt"
-	Link     = "/usr/local/bin/compassvpn-agent" // the command, a symlink to Bin
+	Dir       = "/root/compassvpn"
+	Bin       = Dir + "/compassvpn-agent"
+	File      = Dir + "/env"
+	DataDir   = Dir + "/data" // certificates, WARP accounts, geo files, config-links.txt
+	LogDir    = Dir + "/logs"
+	RunDir    = Dir + "/run"        // the generated configs
+	AssetDir  = DataDir + "/assets" // xray's geo files and the tracker list, XRAY_LOCATION_ASSET
+	GeoIPDir  = DataDir + "/geoip"  // xray-exporter's GeoLite2 files
+	CaddyDir  = DataDir + "/caddy"  // Caddy's storage, since XDG_DATA_HOME=DataDir
+	WarpFile  = DataDir + "/warp.json"
+	LinksFile = DataDir + "/config-links.txt" // the client links, for `compassvpn-agent configs`
+	Trackers  = AssetDir + "/trackers.txt"
+	Link      = "/usr/local/bin/compassvpn-agent" // the command, a symlink to Bin
 
 	XrayAccessLog  = LogDir + "/xray_access.log"
 	XrayErrorLog   = LogDir + "/xray_error.log"

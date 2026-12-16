@@ -62,14 +62,6 @@ var sysctls = [][2]string{
 	{"net.ipv4.ip_local_reserved_ports", "2053,2083,2087,8000,8080,8443,8880,25000,29100,29550,54321"},
 }
 
-// xray's geo files and where they come from.
-var geoFiles = [][2]string{
-	{"geoip.dat", "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"},
-	{"geosite.dat", "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"},
-	{"geoip_IR.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat"},
-	{"geosite_IR.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat"},
-}
-
 // trackerList has the day's public trackers. With ANTI_ABUSE on, config blocks
 // the HTTPS and WebSocket ones by name, since geosite.dat lags behind.
 const trackerList = "https://raw.githubusercontent.com/XIU2/TrackersListCollection/master/all.txt"
@@ -105,7 +97,7 @@ func Run(e env.Env) error {
 	}
 	capJournal(journaldConf)
 	TorrentFilter(e.On("ANTI_ABUSE"))
-	if err := fetchGeo(env.AssetDir, geoFiles, 7*24*time.Hour); err != nil {
+	if err := fetchGeo(env.AssetDir, config.GeoFiles, 7*24*time.Hour); err != nil {
 		return err
 	}
 	if e.On("ANTI_ABUSE") {

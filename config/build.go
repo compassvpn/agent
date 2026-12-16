@@ -47,6 +47,16 @@ const abusePorts = "23,25,119,135-139,445,563,1214,2525,4661-4666,5555,6346-6429
 // trackerSites are the public BitTorrent tracker domains in geosite.dat.
 const trackerSites = "geosite:category-public-tracker"
 
+// GeoFiles are xray's geo files and where they come from. setup fetches any
+// that are missing or a week old before xray starts, and xray refreshes them
+// daily.
+var GeoFiles = [][2]string{
+	{"geoip.dat", "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat"},
+	{"geosite.dat", "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat"},
+	{"geoip_IR.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat"},
+	{"geosite_IR.dat", "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat"},
+}
+
 const (
 	cfDNS       = "https+local://security.cloudflare-dns.com/dns-query"
 	controldDNS = "https+local://freedns.controld.com/no-ads-dating-drugs-gambling-malware-typo"
@@ -265,6 +275,10 @@ func build(in Input, haveCert bool) (*Result, error) {
 	if e.On("DEBUG") {
 		loglevel = "debug"
 	}
+	var assets list
+	for _, f := range GeoFiles {
+		assets = append(assets, dict{"url": f[1], "file": f[0]})
+	}
 	r.Xray = dict{
 		"log": dict{"access": env.XrayAccessLog, "error": env.XrayErrorLog, "loglevel": loglevel, "dnsLog": e.On("DEBUG")},
 		// AsIs never matched ip rules against a domain, so anything aimed at
@@ -282,12 +296,7 @@ func build(in Input, haveCert bool) (*Result, error) {
 		"stats": dict{},
 		// xray refreshes the geo lists in place, one file at a time, and rolls
 		// back when a reload fails.
-		"geodata": dict{"cron": "0 4 * * *", "outbound": "direct", "assets": list{
-			dict{"url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geoip.dat", "file": "geoip.dat"},
-			dict{"url": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download/geosite.dat", "file": "geosite.dat"},
-			dict{"url": "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geoip.dat", "file": "geoip_IR.dat"},
-			dict{"url": "https://github.com/chocolate4u/Iran-v2ray-rules/releases/latest/download/geosite.dat", "file": "geosite_IR.dat"},
-		}},
+		"geodata": dict{"cron": "0 4 * * *", "outbound": "direct", "assets": assets},
 	}
 	if dns != "" {
 		r.Xray["dns"] = dict{"servers": list{dns}, "queryStrategy": "UseIPv4"}

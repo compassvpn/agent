@@ -42,7 +42,6 @@ import (
 const (
 	caddyFile = env.RunDir + "/caddy.json"
 	xrayFile  = env.RunDir + "/xray.json"
-	linksFile = env.DataDir + "/config-links.txt"
 )
 
 // restartDelay is how long a tool that exited waits before it starts again.
@@ -201,7 +200,7 @@ func Main(e env.Env, version string) (err error) {
 		io.WriteString(w, text)
 	})
 	go http.Serve(ln, mux)
-	if err := os.WriteFile(linksFile, []byte(strings.Join(res.Links, "\n")+"\n"), 0644); err != nil {
+	if err := os.WriteFile(env.LinksFile, []byte(strings.Join(res.Links, "\n")+"\n"), 0644); err != nil {
 		return err
 	}
 
@@ -228,10 +227,11 @@ func Main(e env.Env, version string) (err error) {
 	}
 
 	// The only goroutine that restarts xray from here on. Hourly: rotate
-	// xray's logs (Caddy rolls its own). A renewal needs nothing, since xray re-reads the cert files
-	// every hour on its own. Every 5 minutes while WARP accounts are missing
-	// (signups are rate limited): register the rest, then move xray onto WARP.
-	// When REDEPLOY_INTERVAL is due: stop the agent, and systemd starts it again.
+	// xray's logs (Caddy rolls its own). A renewal needs nothing, since xray
+	// re-reads the cert files every hour on its own. Every 5 minutes while
+	// WARP accounts are missing (signups are rate limited): register the rest,
+	// then move xray onto WARP. When REDEPLOY_INTERVAL is due: stop the agent,
+	// and systemd starts it again.
 	wg.Go(func() {
 		reload := func(c, k string) error {
 			res, err := build(c, k)

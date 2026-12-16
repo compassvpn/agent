@@ -26,14 +26,14 @@ func Configs() error {
 		resp.Body.Close()
 		metrics = string(b)
 	}
-	links, _ := os.ReadFile(env.DataDir + "/config-links.txt")
+	links, _ := os.ReadFile(env.LinksFile)
 	fmt.Print(listing(metrics, string(links)))
 	return nil
 }
 
 // listing prints each link under its name and result. Before the first test
-// run, the endpoint has no vpn_config samples yet, so it lists config-links.txt as
-// not tested.
+// run, the endpoint has no vpn_config samples yet, so it lists
+// config-links.txt as not tested.
 func listing(metrics, links string) string {
 	var b strings.Builder
 	p := expfmt.NewTextParser(model.UTF8Validation)

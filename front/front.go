@@ -144,8 +144,9 @@ func top(set dict) list {
 	}
 }
 
-// proxy sends one xray path to its socket. xray trusts X-Forwarded-For, so it's always set here: the client
-// from Cloudflare on cdn paths, the peer on direct ones.
+// proxy sends one xray path to its socket. xray trusts X-Forwarded-For, so
+// it's always set here: the client from Cloudflare on cdn paths, the peer on
+// direct ones.
 func proxy(r config.Route) list {
 	xff := "{http.request.remote.host}"
 	if strings.Contains(r.Path, "/cdn/") {
