@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -163,6 +164,22 @@ func xdnsClientMask(name string, resolvers []string) odict {
 		{"domains", list{odict{{"names", list{name}}, {"edns0", 1232}}}},
 		{"resolvers", list{odict{{"addrs", resolvers}}}},
 	}}}}}}
+}
+
+// xicmpPassword is vless-xicmp-direct's salamander password. It comes from
+// the seed, so both sides keep it across redeploys.
+func xicmpPassword(seed string) string {
+	h := sha256.Sum256([]byte(seed + ":xicmp"))
+	return hex.EncodeToString(h[:12])
+}
+
+// xicmpClientMask is the client's finalmask for vless-xicmp-direct's fm=.
+// dgram uses the unprivileged ping socket, which is all a phone has.
+func xicmpClientMask(seed string) odict {
+	return odict{{"udp", list{
+		odict{{"type", "salamander"}, {"settings", odict{{"password", xicmpPassword(seed)}}}},
+		odict{{"type", "xicmp"}, {"settings", odict{{"dgram", true}}}},
+	}}}
 }
 
 // xdnsClientMTU is the largest mKCP packet that fits in one XDNS query under
