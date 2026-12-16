@@ -342,6 +342,10 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
 		}
 	}
+	if _, ok := counts["vless-xicmp-direct"]; ok && !in.RawICMP {
+		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6")
+		delete(counts, "vless-xicmp-direct")
+	}
 
 	var ibs []inbound
 	for _, d := range defs {

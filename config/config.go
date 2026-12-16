@@ -48,6 +48,10 @@ type Input struct {
 	// left out.
 	XDNSName string
 	HostIP   string
+	// Whether xray can open raw ICMP sockets for both IPv4 and IPv6.
+	// vless-xicmp-direct needs them, and without them xray won't start, so
+	// the inbound is left out.
+	RawICMP bool
 }
 
 type Result struct {
