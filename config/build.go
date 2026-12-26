@@ -65,16 +65,15 @@ var fronted = map[string]struct {
 	port int
 	kind string
 }{
-	"vless-hu-direct":         {8080, "hu"},
-	"vless-hu-cdn":            {8080, "hu"},
-	"vless-hu-tls-direct":     {2053, "hu"},
-	"vless-hu-tls-cdn":        {2053, "hu"},
-	"vless-xhttp-direct":      {8880, "xhttp"},
-	"vless-xhttp-cdn":         {8880, "xhttp"},
-	"vless-xhttp-quic-direct": {8443, "xhttp_grpc"},
-	"vless-xhttp-quic-cdn":    {8443, "xhttp_grpc"},
-	"vless-xhttp-tls-direct":  {8443, "xhttp_grpc"},
-	"vless-xhttp-tls-cdn":     {8443, "xhttp_grpc"},
+	"vless-hu-direct":        {8080, "hu"},
+	"vless-hu-cdn":           {8080, "hu"},
+	"vless-hu-tls-direct":    {2053, "hu"},
+	"vless-hu-tls-cdn":       {2053, "hu"},
+	"vless-xhttp-direct":     {8880, "xhttp"},
+	"vless-xhttp-cdn":        {8880, "xhttp"},
+	"vless-xhttp-quic-cdn":   {8443, "xhttp_grpc"},
+	"vless-xhttp-tls-direct": {8443, "xhttp_grpc"},
+	"vless-xhttp-tls-cdn":    {8443, "xhttp_grpc"},
 }
 
 // These bind their own port, so they can't have replicas.
@@ -82,6 +81,7 @@ var noReplicas = map[string]bool{
 	"vless-tcp-tls-direct":       true,
 	"vless-tcp-reality-direct":   true,
 	"vless-xhttp-reality-direct": true,
+	"vless-xhttp-quic-direct":    true,
 	"vless-raw-http-direct":      true,
 	"vless-xdns-direct":          true,
 	"vless-xicmp-direct":         true, // it takes every echo request
