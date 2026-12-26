@@ -31,8 +31,8 @@ type (
 	list = []any
 )
 
-// 2053 and 8443 are TLS.
-var protocols = map[int]list{8080: {"h1", "h2c"}, 8880: {"h1", "h2c"}, 2053: {"h1", "h2"}, 8443: {"h1", "h2", "h3"}}
+// 2053 and 8443 are TLS. xray serves h3 on UDP 8443, since Caddy has no BBR for it.
+var protocols = map[int]list{8080: {"h1", "h2c"}, 8880: {"h1", "h2c"}, 2053: {"h1", "h2"}, 8443: {"h1", "h2"}}
 
 // 403 for the paths scanners try
 var forbidden = dict{
@@ -90,14 +90,11 @@ func Build(in Input) ([]byte, error) {
 func server(in Input, port int) dict {
 	var set dict
 	if port == 8443 {
-		set = dict{"Alt-Svc": list{`h3=":8443"; ma=86400`}, "Strict-Transport-Security": list{"max-age=31536000; includeSubDomains; preload"}}
+		set = dict{"Strict-Transport-Security": list{"max-age=31536000; includeSubDomains; preload"}}
 	}
 	routes := list{
 		dict{"handle": top(set)},
 		dict{"match": list{dict{"header": dict{"Cf-Connecting-Ip": list{"*"}}}}, "handle": list{dict{"handler": "vars", "client_ip": "{http.request.header.Cf-Connecting-Ip}"}}},
-	}
-	if port == 8443 {
-		routes = append(routes, dict{"match": list{dict{"protocol": "http/3"}}, "handle": list{dict{"handler": "headers", "response": dict{"set": dict{"QUIC-Status": list{"h3"}}}}}})
 	}
 	routes = append(routes, forbidden)
 	for _, r := range in.Routes {

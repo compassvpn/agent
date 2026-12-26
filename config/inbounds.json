@@ -266,6 +266,8 @@
     "cloudflare": false,
     "inbound": {
       "tag": "vless-xhttp-quic-direct",
+      "listen": "0.0.0.0",
+      "port": 8443,
       "protocol": "vless",
       "settings": {
         "users": [
@@ -280,6 +282,24 @@
         "xhttpSettings": {
           "path": "/$proxy_path/quic/direct",
           "mode": "auto"
+        },
+        "security": "tls",
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "certificates": [
+            {
+              "certificateFile": "$cert_file",
+              "keyFile": "$key_file"
+            }
+          ],
+          "minVersion": "1.3"
+        },
+        "finalmask": {
+          "quicParams": {
+            "congestion": "bbr"
+          }
         }
       },
       "sniffing": {
