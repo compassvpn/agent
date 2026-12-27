@@ -251,11 +251,15 @@ func build(in Input, haveCert bool) (*Result, error) {
 			outbounds = append(wg, direct)
 		}
 	}
-	// By default freedom holds a blocked connection open for 30 to 90 s and logs it.
-	block := dict{"action": "block", "delay": 0, "logLevel": "none"}
+	// Blocked TCP closes at once. Blocked UDP is held and dropped for a while, or
+	// each new packet would open another connection.
+	firewall := list{
+		dict{"action": "block", "network": "udp", "delay": "10-30", "logLevel": "none"},
+		dict{"action": "block", "delay": 0, "logLevel": "none"},
+	}
 	// Always all of them, so stats series don't come and go.
 	for _, t := range []string{"block-dnsfilter", "block-private", "block-iran", "block-ads", "block-torrent", "block-malware", "block-ports"} {
-		outbounds = append(outbounds, dict{"tag": t, "protocol": "freedom", "settings": dict{"firewall": list{block}}})
+		outbounds = append(outbounds, dict{"tag": t, "protocol": "freedom", "settings": dict{"firewall": firewall}})
 	}
 
 	loglevel := "warning"
