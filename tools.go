@@ -22,7 +22,6 @@ import (
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/main/commands/all"
 	xraycmd "github.com/xtls/xray-core/main/commands/base"
-	_ "github.com/xtls/xray-core/main/distro/all"
 )
 
 var tools = map[string]func(){

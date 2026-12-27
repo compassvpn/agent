@@ -133,10 +133,25 @@ func firstRequestMask(host string, size int) odict {
 	}}}}}}
 }
 
-// vless-xdns-direct's fm=: the tunnel name and its resolvers.
-func xdnsClientMask(name string, resolvers []string) odict {
+// The 32 characters XDNS encodes query names with, in an order set by id.
+// Always has 0, 1, 8 and 9, which standard base32 lacks.
+func xdnsAlphabet(id string) string {
+	key := func(c byte) string {
+		h := sha256.Sum256([]byte(id + ":xdns:" + string(c)))
+		return string(h[:])
+	}
+	byKey := func(a, b byte) int { return strings.Compare(key(a), key(b)) }
+	b := []byte("0189abcdefghijklmnopqrstuvwxyz234567")
+	slices.SortFunc(b[4:], byKey)
+	b = b[:32]
+	slices.SortFunc(b, byKey)
+	return string(b)
+}
+
+// vless-xdns-direct's fm=: the tunnel name, its alphabet and its resolvers.
+func xdnsClientMask(name, alphabet string, resolvers []string) odict {
 	return odict{{"udp", list{odict{{"type", "xdns"}, {"settings", odict{
-		{"domains", list{odict{{"names", list{name}}, {"edns0", 1232}}}},
+		{"domains", list{odict{{"names", list{name}}, {"edns0", 1232}, {"alphabet", alphabet}}}},
 		{"resolvers", list{odict{{"addrs", resolvers}}}},
 	}}}}}}
 }
