@@ -56,7 +56,7 @@ const (
 )
 
 // XDNS_RESOLVERS when unset. Only udp:// works: https:// needs a tlsConfig,
-// tcp:// is broken in xray 26.11.9, and one bad entry stops the client.
+// tcp:// is broken in xray 26.11.9 and older, and one bad entry stops the client.
 const xdnsResolvers = "udp://8.8.8.8:53,udp://1.1.1.1:53"
 
 // The inbounds Caddy fronts, with their port and route kind.
@@ -251,9 +251,15 @@ func build(in Input, haveCert bool) (*Result, error) {
 			outbounds = append(wg, direct)
 		}
 	}
+	// Blocked TCP closes at once. Blocked UDP is held and dropped for a while, or
+	// each new packet would open another connection.
+	firewall := list{
+		dict{"action": "block", "network": "udp", "delay": "10-30", "logLevel": "none"},
+		dict{"action": "block", "delay": 0, "logLevel": "none"},
+	}
 	// Always all of them, so stats series don't come and go.
 	for _, t := range []string{"block-dnsfilter", "block-private", "block-iran", "block-ads", "block-torrent", "block-malware", "block-ports"} {
-		outbounds = append(outbounds, dict{"tag": t, "protocol": "blackhole", "settings": dict{}})
+		outbounds = append(outbounds, dict{"tag": t, "protocol": "freedom", "settings": dict{"firewall": firewall}})
 	}
 
 	loglevel := "warning"
@@ -328,7 +334,7 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			// XDNS only sends to its resolvers, so the first fills the link's address.
 			vars["xdns_resolver"] = strings.TrimPrefix(resolvers[0], "udp://")
 			vars["xdns_client_mtu"] = strconv.Itoa(xdnsClientMTU(in.XDNSName))
-			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
+			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, xdnsAlphabet(id), resolvers)))
 		}
 	}
 	if _, ok := counts["vless-xhttp-cdn"]; ok && sub != "" {
@@ -384,7 +390,7 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 				// TXT only, the client's default. edns0 1232 lets one answer
 				// carry several mKCP packets.
 				ss["finalmask"] = dict{"udp": list{dict{"type": "xdns", "settings": dict{"domains": list{dict{
-					"names": list{in.XDNSName}, "types": list{16}, "edns0": 1232,
+					"names": list{in.XDNSName}, "types": list{16}, "edns0": 1232, "alphabet": xdnsAlphabet(id),
 				}}}}}}
 			case "vless-xicmp-direct":
 				ss["finalmask"] = dict{"udp": list{

@@ -20,9 +20,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/node_exporter/collector"
 	"github.com/xtls/xray-core/core"
-	_ "github.com/xtls/xray-core/main/commands/all"
+	"github.com/xtls/xray-core/main/commands/all"
 	xraycmd "github.com/xtls/xray-core/main/commands/base"
-	_ "github.com/xtls/xray-core/main/distro/all"
 )
 
 var tools = map[string]func(){
@@ -36,6 +35,7 @@ var tools = map[string]func(){
 // import, so it's rebuilt here.
 func xrayMain() {
 	if len(os.Args) < 2 || os.Args[1] != "run" {
+		xraycmd.RootCommand.Commands = all.Commands
 		xraycmd.Execute()
 		return
 	}
