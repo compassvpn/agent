@@ -62,9 +62,9 @@ func Parse(link, tag string) (map[string]any, error) {
 		return nil, fmt.Errorf("%s is not valid JSON", k)
 	}
 
-	user := map[string]any{"id": u.User.Username(), "encryption": param(q, "encryption", "none")}
+	settings := map[string]any{"address": u.Hostname(), "port": port, "id": u.User.Username(), "encryption": param(q, "encryption", "none")}
 	if f := q.Get("flow"); f != "" {
-		user["flow"] = f
+		settings["flow"] = f
 	}
 	network, security := param(q, "type", "tcp"), param(q, "security", "none")
 	ss := map[string]any{"network": network, "security": security}
@@ -112,10 +112,9 @@ func Parse(link, tag string) (map[string]any, error) {
 		}
 	}
 	return map[string]any{
-		"tag":      tag,
-		"protocol": "vless",
-		"settings": map[string]any{"vnext": []any{map[string]any{
-			"address": u.Hostname(), "port": port, "users": []any{user}}}},
+		"tag":            tag,
+		"protocol":       "vless",
+		"settings":       settings,
 		"streamSettings": ss,
 	}, nil
 }

@@ -251,9 +251,11 @@ func build(in Input, haveCert bool) (*Result, error) {
 			outbounds = append(wg, direct)
 		}
 	}
+	// By default freedom holds a blocked connection open for 30 to 90 s and logs it.
+	block := dict{"action": "block", "delay": 0, "logLevel": "none"}
 	// Always all of them, so stats series don't come and go.
 	for _, t := range []string{"block-dnsfilter", "block-private", "block-iran", "block-ads", "block-torrent", "block-malware", "block-ports"} {
-		outbounds = append(outbounds, dict{"tag": t, "protocol": "blackhole", "settings": dict{}})
+		outbounds = append(outbounds, dict{"tag": t, "protocol": "freedom", "settings": dict{"firewall": list{block}}})
 	}
 
 	loglevel := "warning"
