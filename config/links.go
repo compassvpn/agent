@@ -80,7 +80,7 @@ const chrome = 158
 // Chrome on Windows doing a same-origin fetch(). Any User-Agent turns off
 // xray's browser headers, so the whole set is here. Chrome sends br, zstd,
 // client hints, Sec-Fetch-* and Priority only over https.
-func xhttpClient(host, scheme string, more ...kv) odict {
+func xhttpClient(host, scheme string) odict {
 	h := odict{
 		{"User-Agent", fmt.Sprintf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%d.0.0.0 Safari/537.36", chrome)},
 		{"Accept", "*/*"},
@@ -99,7 +99,7 @@ func xhttpClient(host, scheme string, more ...kv) odict {
 			{"Priority", "u=1, i"},
 		}...)
 	}
-	return append(slices.Clone(xhttpKeys), kv{"headers", append(h, more...)})
+	return append(slices.Clone(xhttpKeys), kv{"headers", h})
 }
 
 // Chromium's GREASE brand list, shuffled by major version.
@@ -118,31 +118,19 @@ func secCHUA(v int) string {
 	return strings.Join(out, ", ")
 }
 
-// Uploads go through Cloudflare as small posts on fresh connections,
-// downloads go straight to 8880. Caddy sends both to the same inbound.
-func cdnExtra(host, path, downloadAddr string) string {
-	x := xhttpClient(host, "http", kv{"Connection", "close"}).
-		set("scMaxEachPostBytes", 20000).
-		set("scMinPostsIntervalMs", 10).
-		set("xmux", odict{{"hMaxRequestTimes", 1}, {"cMaxReuseTimes", 1}})
-	// The download reads only the inner xhttpSettings, so the matched keys
-	// go in again. No headers, to keep the link short.
-	var inner odict
-	for _, f := range xhttpKeys {
-		if !strings.HasPrefix(f.k, "sc") {
-			inner = append(inner, f)
-		}
-	}
-	x = append(x, kv{"downloadSettings", odict{
-		{"address", downloadAddr},
-		{"port", 8880},
-		{"network", "xhttp"},
-		{"security", "none"},
-		{"xhttpSettings", append(inner, kv{"path", path}, kv{"host", host})},
-		// Some clients copy the upload's sockopt here otherwise.
-		{"sockopt", odict{}},
-	}})
-	return quote(dumps(x))
+// FirstRequest is a small GET that Cloudflare answers itself.
+func FirstRequest(host string) string {
+	return "GET /cdn-cgi/challenge-platform/scripts/jsd/main.js HTTP/1.1\r\nHost: " + host + "\r\n\r\n"
+}
+
+// vless-xhttp-cdn's fm=: each connection opens with FirstRequest and skips the
+// size bytes of its answer. The server needs no mask, since the request never
+// reaches it.
+func firstRequestMask(host string, size int) odict {
+	return odict{{"tcp", list{odict{{"type", "header-custom"}, {"settings", odict{
+		{"clients", list{list{odict{{"type", "str"}, {"packet", FirstRequest(host)}}}}},
+		{"servers", list{list{odict{{"rand", size}}}}},
+	}}}}}}
 }
 
 // vless-xdns-direct's fm=: the tunnel name and its resolvers.

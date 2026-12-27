@@ -37,6 +37,9 @@ type Input struct {
 	// Warps returns n WARP accounts. On an error the config falls back to the
 	// direct outbound and run retries later.
 	Warps func(n int) ([]Warp, error)
+	// AnswerSize returns the size of the answer to FirstRequest(host) on addr,
+	// or an error if it isn't always the same.
+	AnswerSize func(addr, host string) (int, error)
 	// vless-xdns-direct's tunnel name (none drops the inbound) and the
 	// host's own IPv4, where UDP 53 binds.
 	XDNSName string

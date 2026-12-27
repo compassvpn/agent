@@ -2,6 +2,7 @@
 package cloud
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -259,6 +260,51 @@ func PublicIP(ctx context.Context) (IPInfo, error) {
 		logx.Debug("IP provider failed", "provider", p.url, "error", err)
 	}
 	return IPInfo{}, fmt.Errorf("no IP provider answered, last: %w", err)
+}
+
+// AnswerSize sends config.FirstRequest(host) to addr three times. The link has
+// to skip an exact number of bytes, so the sizes must match. Cookies vary in
+// size, so an answer that sets one is an error too.
+func AnswerSize(ctx context.Context, addr, host string) (int, error) {
+	size := 0
+	for i := range 3 {
+		n, err := answerSize(ctx, addr, host)
+		if err != nil {
+			return 0, err
+		}
+		if i > 0 && n != size {
+			return 0, fmt.Errorf("the answer has %d or %d bytes", size, n)
+		}
+		size = n
+	}
+	return size, nil
+}
+
+func answerSize(ctx context.Context, addr, host string) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, err := new(net.Dialer).DialContext(ctx, "tcp4", addr)
+	if err != nil {
+		return 0, err
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.WriteString(c, config.FirstRequest(host)); err != nil {
+		return 0, err
+	}
+	var raw bytes.Buffer
+	resp, err := http.ReadResponse(bufio.NewReader(io.TeeReader(c, &raw)), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		return 0, err
+	}
+	if resp.StatusCode/100 != 3 || resp.Close || resp.Header.Get("Set-Cookie") != "" {
+		return 0, fmt.Errorf("HTTP %s, need a redirect without cookies that keeps the connection open", resp.Status)
+	}
+	return raw.Len(), nil
 }
 
 func get(ctx context.Context, url string, out any) error {

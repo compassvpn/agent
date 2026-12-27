@@ -1,7 +1,6 @@
 package config
 
 import (
-	"cmp"
 	"crypto/ecdh"
 	"crypto/sha256"
 	"crypto/x509"
@@ -332,6 +331,22 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			vars["xdns_fm"] = quote(dumps(xdnsClientMask(in.XDNSName, resolvers)))
 		}
 	}
+	if _, ok := counts["vless-xhttp-cdn"]; ok && sub != "" {
+		// The clean domain's name if its answer has a fixed size, or the node's.
+		addr := vars["cf_clean_ip_domain"] + ":8880"
+		host := vars["cf_clean_ip_domain"]
+		size, err := in.AnswerSize(addr, host)
+		if err != nil {
+			logx.Debug("The clean domain's answer doesn't fit the first request", "host", host, "error", err)
+			host = sub + ":8880"
+			size, err = in.AnswerSize(addr, host)
+		}
+		if err != nil {
+			logx.Warn("Left the first request out of the vless-xhttp-cdn link", "host", host, "error", err)
+		} else {
+			vars["xhttp_cdn_fm"] = "&fm=" + quote(dumps(firstRequestMask(host, size)))
+		}
+	}
 	// salamander needs 4+ bytes, which xray checks only when it listens.
 	if _, ok := counts["vless-xicmp-direct"]; ok && (!in.RawICMP || len(id) < 4) {
 		logx.Warn("Skipped vless-xicmp-direct, it needs raw ICMP sockets for IPv4 and IPv6 and an IDENTIFIER of 4+ characters")
@@ -400,11 +415,6 @@ func inbounds(in Input, id, sub, direct string) ([]inbound, error) {
 			})
 			if h := strings.Index(link, "#"); h >= 0 && h < len(link)-1 {
 				link += fmt.Sprintf("-%d", i)
-			}
-			// Filled here so the download path gets the replica's suffix.
-			if strings.Contains(link, "$xhttp_cdn_extra") {
-				xs := asDict(ss["xhttpSettings"])
-				link = strings.ReplaceAll(link, "$xhttp_cdn_extra", cdnExtra(str(xs["host"])+":8880", str(xs["path"]), cmp.Or(direct, in.ServerIP)))
 			}
 			ibs = append(ibs, inbound{link, d.Cloudflare, x})
 		}
@@ -506,6 +516,8 @@ func templateVars(in Input, id, sub, direct, fm string) map[string]string {
 		"vless_enc_decryption_raw_http": "mlkem768x25519plus.random.600s." + rawDecPadding + "." + encKey,
 		"vless_enc_encryption_raw_http": "mlkem768x25519plus.random.0rtt." + rawEncPadding + "." + encPub,
 		"xhttp_extra":                   quote(dumps(xhttpClient(sub, "https"))),
+		"xhttp_cdn_extra":               quote(dumps(xhttpClient(sub+":8880", "http"))),
+		"xhttp_cdn_fm":                  "", // set once the answer's size is known
 		"xhttp_direct_extra":            quote(dumps(xhttpClient(direct+":8880", "http"))),
 		"raw_http_fm":                   quote(fm),
 		"xicmp_fm":                      quote(dumps(xicmpClientMask(id))),
