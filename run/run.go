@@ -118,6 +118,7 @@ func Main(e env.Env, version string) (err error) {
 		warpNeed = 0
 		return config.Build(config.Input{Env: e, ServerIP: ip.IP, Domain: zone, CertFile: crt, KeyFile: key,
 			XDNSName: xdns, HostIP: hostIP, RawICMP: rawICMP,
+			AnswerSize: func(addr, host string) (int, error) { return cloud.AnswerSize(ctx, addr, host) },
 			Warps: func(n int) ([]config.Warp, error) {
 				ws, err := cloud.Warps(ctx, env.WarpFile, n)
 				if err != nil {
